@@ -19,7 +19,7 @@ from services.ai_analysis_models import AggregateAnalysisContext, EmployeeAIAnal
 from services.ai_generation_service import (
     AnalysisGenerationError, generate_aggregate_ai_analysis_from_context, validate_aggregate_ai_analysis,
 )
-from services.ai_workflow_service import _analysis_json, _commit_generation_result, _lock_campaign, APPROVE, GENERATE, capabilities, visible_versions
+from services.ai_workflow_service import _commit_generation_result, _lock_campaign, APPROVE, GENERATE, capabilities, visible_versions
 
 
 def _context(db: Session, campaign_id: int, scope_type: str, scope_id: int | None,
@@ -100,7 +100,7 @@ def _evidence_summary(context: AggregateAnalysisContext, analysis: EmployeeAIAna
 
 
 def _audit_aggregate(db: Session, actor: models.User, record: models.AggregateAIAnalysis, label: str, action: str) -> None:
-    ai_trace.audit(db, actor, f"AI analysis v{record.version} {action}: {label}",
+    workspace_settings_service.record_audit(db, "ai", actor, f"AI analysis v{record.version} {action}: {label}",
                    {"scope": record.scope_type, "campaign_id": record.campaign_id, "scope_id": record.scope_id,
                     "version": record.version, "model": record.model_identifier, "prompt_version": record.prompt_version,
                     "token_usage": record.token_usage if action == "generated" else None})
@@ -194,7 +194,7 @@ def edit(db: Session, campaign_id: int, scope_type: str, scope_id: int | None, a
     new_record = models.AggregateAIAnalysis(
         campaign_id=campaign_id, scope_type=scope_type, scope_id=scope_id,
         version=_version(db, context), parent_analysis_id=record.id, status="draft", is_current_approved=False,
-        analysis=_analysis_json(validated), evidence_summary=_evidence_summary(context, validated),
+        analysis=validated.model_dump(mode="json"), evidence_summary=_evidence_summary(context, validated),
         model_identifier=record.model_identifier, generated_at=record.generated_at,
         prompt_version=record.prompt_version, generation_parameters=record.generation_parameters,
         generated_by_user_id=record.generated_by_user_id, edited_at=datetime.now(timezone.utc),

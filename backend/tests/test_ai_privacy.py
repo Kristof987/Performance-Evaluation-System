@@ -59,7 +59,7 @@ def test_drafts_are_only_visible_to_people_who_generate_or_approve(monkeypatch):
 
 # --- Traceability ---------------------------------------------------------------------------
 
-from services import ai_trace
+from services import ai_trace, workspace_settings_service
 import models
 from database import SessionLocal
 
@@ -106,7 +106,7 @@ def test_prompt_text_is_stored_once_and_audit_keeps_metadata_only():
         stored = db.query(models.AIPromptVersion).filter_by(version=trace.prompt_version).all()
         assert len(stored) == 1 and stored[0].content == trace.prompt_text
         actor = db.query(models.User).first()
-        ai_trace.audit(db, actor, "AI analysis v1 generated: test", {"prompt_version": trace.prompt_version})
+        workspace_settings_service.record_audit(db, "ai", actor, "AI analysis v1 generated: test", {"prompt_version": trace.prompt_version})
         db.flush()
         event = db.query(models.SettingsAuditEvent).order_by(models.SettingsAuditEvent.id.desc()).first()
         assert event.category == "ai" and event.details["prompt_version"] == trace.prompt_version

@@ -1,24 +1,23 @@
 """Authorized, versioned HR review of individual analyses (no employee publication)."""
 
+import json
 from datetime import datetime, timezone
 from hashlib import sha256
-import json
 
 from fastapi import HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from services import ai_trace
 import models
-from services import permissions
-from services import workspace_settings_service
+from services import ai_trace, permissions, workspace_settings_service
 from services.ai_analysis_models import EmployeeAIAnalysis, EmployeeAnalysisContext
 from services.ai_analysis_service import build_employee_analysis_context
 from services.ai_generation_service import (
-    AnalysisGenerationError, _released_statistics, _verify_analysis,
+    AnalysisGenerationError,
+    _released_statistics,
+    _verify_analysis,
     generate_employee_ai_analysis_from_context,
 )
-
 
 GENERATE = "ai_analysis.generate"
 APPROVE = "ai_analysis.approve"
@@ -31,13 +30,14 @@ def preferred_language(db: Session, actor: models.User) -> str:
 
 
 def _audit_employee(db: Session, actor: models.User, record: models.EmployeeAIAnalysis, action: str) -> None:
+    """Metadata only, never the generated text."""
     employee = db.get(models.Employee, record.evaluatee_employee_id)
     campaign = db.get(models.Campaign, record.campaign_id)
-    ai_trace.audit(db, actor, f"AI analysis v{record.version} {action}: {employee.full_name if employee else 'employee'}"
-                              f" ({campaign.name if campaign else 'campaign'})",
-                   {"scope": "employee", "campaign_id": record.campaign_id, "employee_id": record.evaluatee_employee_id,
-                    "version": record.version, "model": record.model_identifier, "prompt_version": record.prompt_version,
-                    "token_usage": record.token_usage if action == "generated" else None})
+    workspace_settings_service.record_audit(
+        db, "ai", actor, f"AI analysis v{record.version} {action}: {employee.full_name} ({campaign.name})",
+        {"scope": "employee", "campaign_id": record.campaign_id, "employee_id": record.evaluatee_employee_id,
+         "version": record.version, "model": record.model_identifier, "prompt_version": record.prompt_version,
+         "token_usage": record.token_usage if action == "generated" else None})
 
 
 def can_see_drafts(actor: models.User, db: Session) -> bool:
@@ -60,8 +60,7 @@ def capabilities(actor: models.User, db: Session, *, archived: bool) -> dict:
 def _writable(context: EmployeeAnalysisContext, db: Session, actor: models.User, permission: str = GENERATE) -> None:
     if not permissions.has_permission(actor, db, permission):
         raise HTTPException(status_code=403, detail="Analysis management permission required")
-    campaign = db.query(models.Campaign).filter(models.Campaign.id == context.campaign_id).first()
-    if campaign.is_archived:
+    if db.get(models.Campaign, context.campaign_id).is_archived:
         raise HTTPException(status_code=409, detail="Archived campaigns allow historical viewing only")
 
 
@@ -69,7 +68,7 @@ def _fingerprint(db: Session, campaign_id: int, employee_id: int) -> str:
     """Hash the complete submitted source set, including issued snapshots and answers.
 
     Invalid historical submissions are included: fixing their content must make older
-    analyses stale too. Draft answers are excluded exactly as in Phase 1.
+    analyses stale too. Draft answers are excluded.
     """
     digest = sha256(b"employee-ai-source-v1\n")
     rows = db.query(models.FilledForm).filter(
@@ -107,18 +106,15 @@ def _citations(analysis: EmployeeAIAnalysis) -> set[str]:
              for evidence_id in finding.supporting_evidence_ids}
 
 
-def _analysis_json(analysis: EmployeeAIAnalysis) -> dict:
-    return analysis.model_dump(mode="json")
-
-
 def _evidence_summary(context: EmployeeAnalysisContext, analysis: EmployeeAIAnalysis) -> dict:
     """Freeze only cited, reportable aggregates and self feedback; never colleagues' comment text."""
     written = {item.reference.evidence_id: item.response_text for item in context.qualitative_evidence
                if item.reference.category == "self"}
     peer_comments = {item.reference.evidence_id for item in context.qualitative_evidence if item.reference.category == "peer"}
+    cited = _citations(analysis)
     result = {}
     for ref in context.evidence_references:
-        if ref.evidence_id not in _citations(analysis):
+        if ref.evidence_id not in cited:
             continue
         detail = {"question_text": ref.question_text, "section_name": ref.section_name, "category": ref.category,
                   "question_statistics": [], "section_statistics": []}
@@ -145,7 +141,7 @@ def _evidence_summary(context: EmployeeAnalysisContext, analysis: EmployeeAIAnal
                                                      "average_normalized": score.average_normalized,
                                                      "contributor_count": score.answer_count})
         result[ref.evidence_id] = detail
-    if result.keys() != _citations(analysis):
+    if result.keys() != cited:
         raise AnalysisGenerationError("invalid_analysis_evidence")
     return result
 
@@ -169,7 +165,7 @@ def list_analyses(db: Session, campaign_id: int, employee_id: int, *, actor: mod
         models.EmployeeAIAnalysis.campaign_id == campaign_id,
         models.EmployeeAIAnalysis.evaluatee_employee_id == employee_id,
     ).order_by(models.EmployeeAIAnalysis.version.desc()).all()
-    campaign = db.query(models.Campaign).filter(models.Campaign.id == campaign_id).first()
+    campaign = db.get(models.Campaign, campaign_id)
     return {"versions": [_serialize(item, fingerprint) for item in visible_versions(records, actor, db)],
             **capabilities(actor, db, archived=campaign.is_archived),
             "has_eligible_evidence": bool(context.evidence_references)}
@@ -210,23 +206,20 @@ def generate(db: Session, campaign_id: int, employee_id: int, *, actor: models.U
     language = preferred_language(db, actor)
     db.rollback()  # Hold no database lock while waiting on the provider.
     analysis, trace = generate_employee_ai_analysis_from_context(context, job_id=job_id, language=language)
-    try:
-        # Saved with the fingerprint it was built from: if evaluations changed meanwhile, it shows as outdated.
-        _lock_campaign(db, campaign_id)
-        record = models.EmployeeAIAnalysis(
-            campaign_id=campaign_id, evaluatee_employee_id=employee_id, version=_version(db, campaign_id, employee_id),
-            status="draft", is_current_approved=False, analysis=analysis.model_dump(mode="json"),
-            evidence_summary=_evidence_summary(context, analysis), **ai_trace.trace_fields(db, trace),
-            generated_at=datetime.now(timezone.utc), generated_by_user_id=actor.id, source_fingerprint=fingerprint,
-            schema_version=1,
-        )
-        _audit_employee(db, actor, record, "generated")
-        _commit_generation_result(db, record, job_id)
-        db.refresh(record)
-        return _serialize(record, _fingerprint(db, campaign_id, employee_id))
-    except Exception:
-        db.rollback()
-        raise
+    # Saved with the fingerprint it was built from: if evaluations changed meanwhile, it shows as outdated.
+    # On an error the job runner rolls back.
+    _lock_campaign(db, campaign_id)
+    record = models.EmployeeAIAnalysis(
+        campaign_id=campaign_id, evaluatee_employee_id=employee_id, version=_version(db, campaign_id, employee_id),
+        status="draft", is_current_approved=False, analysis=analysis.model_dump(mode="json"),
+        evidence_summary=_evidence_summary(context, analysis), **ai_trace.trace_fields(db, trace),
+        generated_at=datetime.now(timezone.utc), generated_by_user_id=actor.id, source_fingerprint=fingerprint,
+        schema_version=1,
+    )
+    _audit_employee(db, actor, record, "generated")
+    _commit_generation_result(db, record, job_id)
+    db.refresh(record)
+    return _serialize(record, _fingerprint(db, campaign_id, employee_id))
 
 
 def _locked_context(db: Session, campaign_id: int, employee_id: int, actor: models.User,
@@ -255,7 +248,7 @@ def edit(db: Session, campaign_id: int, employee_id: int, analysis_id: int,
     new_record = models.EmployeeAIAnalysis(
         campaign_id=campaign_id, evaluatee_employee_id=employee_id, version=_version(db, campaign_id, employee_id),
         parent_analysis_id=record.id, status="draft", is_current_approved=False,
-        analysis=_analysis_json(validated), evidence_summary=_evidence_summary(context, validated),
+        analysis=validated.model_dump(mode="json"), evidence_summary=_evidence_summary(context, validated),
         model_identifier=record.model_identifier, generated_at=record.generated_at,
         prompt_version=record.prompt_version, generation_parameters=record.generation_parameters,
         generated_by_user_id=record.generated_by_user_id, edited_at=now, edited_by_user_id=actor.id,
@@ -282,10 +275,8 @@ def approve(db: Session, campaign_id: int, employee_id: int, analysis_id: int, *
         categories, statistics = _released_statistics(context)
         # The text was checked when it was written; here only its facts must still hold.
         _verify_analysis(content, categories, context, statistics, check_prose=False)
-    except Exception as error:
-        if isinstance(error, (AnalysisGenerationError, ValueError)):
-            raise HTTPException(status_code=409, detail="Analysis evidence is no longer valid; regenerate") from None
-        raise
+    except (AnalysisGenerationError, ValueError):
+        raise HTTPException(status_code=409, detail="Analysis evidence is no longer valid; regenerate") from None
     prior = db.query(models.EmployeeAIAnalysis).filter(
         models.EmployeeAIAnalysis.campaign_id == campaign_id,
         models.EmployeeAIAnalysis.evaluatee_employee_id == employee_id,

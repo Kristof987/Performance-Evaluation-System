@@ -157,7 +157,7 @@ def generate(request: schemas.FormAIGenerateRequest, db: Session,
             if actor is not None:
                 # Only metadata is logged: the HR description and the draft stay out of the audit log.
                 version = ai_trace.register_prompt(db, trace)
-                ai_trace.audit(db, actor, f"AI questionnaire draft generated: {draft.get('name') or 'Untitled'}",
+                workspace_settings_service.record_audit(db, "ai", actor, f"AI questionnaire draft generated: {draft.get('name') or 'Untitled'}",
                                {"scope": "form", "model": trace.model, "prompt_version": version,
                                 "parameters": trace.parameters, "token_usage": trace.usage,
                                 "question_count": sum(len(section.get("questions", [])) for section in draft.get("sections", []))

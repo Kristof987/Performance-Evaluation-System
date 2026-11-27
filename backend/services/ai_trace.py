@@ -11,7 +11,6 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 import models
-from services import workspace_settings_service
 
 
 def prompt_version(name: str, text: str) -> str:
@@ -35,7 +34,7 @@ class GenerationTrace:
         self.usage["attempts"] += 1
         self.usage["input_tokens"] += result.input_tokens
         self.usage["output_tokens"] += result.output_tokens
-        self.usage["latency_ms"] = self.usage.get("latency_ms", 0) + result.latency_ms
+        self.usage["latency_ms"] += result.latency_ms
 
 
 def register_prompt(db: Session, trace: GenerationTrace) -> str:
@@ -51,8 +50,3 @@ def trace_fields(db: Session, trace: GenerationTrace) -> dict:
     """Columns every generated analysis record carries."""
     return {"model_identifier": trace.model, "prompt_version": register_prompt(db, trace),
             "generation_parameters": trace.parameters, "token_usage": trace.usage}
-
-
-def audit(db: Session, actor: models.User, summary: str, details: dict) -> None:
-    """AI events go to the shared audit log as metadata only, never the generated text."""
-    workspace_settings_service.record_audit(db, "ai", actor, summary, details)
