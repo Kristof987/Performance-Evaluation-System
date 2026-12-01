@@ -587,10 +587,13 @@ export function CampaignDetails() {
 
         {tab === 'setup' && <div className="campaign-setup-workspace">
           <nav className="campaign-setup-nav" aria-label="Setup sections">
-            <button type="button" className={setupSection === 'groups' ? 'active' : ''} aria-current={setupSection === 'groups' ? 'page' : undefined} onClick={() => changeTab('setup', 'groups')}><UsersRound size={17} aria-hidden="true" /><strong>Participants &amp; groups</strong></button>
-            <button type="button" className={setupSection === 'pairs' ? 'active' : ''} aria-current={setupSection === 'pairs' ? 'page' : undefined} onClick={() => changeTab('setup', 'pairs')}><Grid2X2 size={17} aria-hidden="true" /><strong>Evaluation assignments</strong></button>
-            <button type="button" className={setupSection === 'questionnaires' ? 'active' : ''} aria-current={setupSection === 'questionnaires' ? 'page' : undefined} onClick={() => changeTab('setup', 'questionnaires')}><ListChecks size={17} aria-hidden="true" /><strong>Questionnaire assignments</strong></button>
-            <button type="button" className={setupSection === 'self' ? 'active' : ''} aria-current={setupSection === 'self' ? 'page' : undefined} onClick={() => changeTab('setup', 'self')}><UserRound size={17} aria-hidden="true" /><strong>Self-evaluations</strong></button>
+            {([['groups', UsersRound, 'Participants & groups'], ['pairs', Grid2X2, 'Evaluation assignments'],
+              ['questionnaires', ListChecks, 'Questionnaire assignments'], ['self', UserRound, 'Self-evaluations']] as const).map(([section, Icon, label]) => {
+              const complete = setupSummaryItems.find((item) => item.section === section)?.tone === 'complete';
+              return <button key={section} type="button" className={setupSection === section ? 'active' : complete ? 'complete' : ''}
+                aria-current={setupSection === section ? 'step' : undefined} onClick={() => changeTab('setup', section)}>
+                <Icon size={17} aria-hidden="true" /><strong>{label}</strong></button>;
+            })}
           </nav>
         {setupPreviewError && <InlineMessage tone="error" className="campaign-inline-message">{setupPreviewError}</InlineMessage>}
 

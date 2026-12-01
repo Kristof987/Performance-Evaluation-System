@@ -226,17 +226,17 @@
 
 .people-employee-table th:nth-child(1),
 .people-employee-table td:nth-child(1) {
-  width: 32%;
+  width: 28%;
 }
 
 .people-employee-table th:nth-child(2),
 .people-employee-table td:nth-child(2) {
-  width: 18%;
+  width: 16%;
 }
 
 .people-employee-table th:nth-child(3),
 .people-employee-table td:nth-child(3) {
-  width: 34%;
+  width: 27%;
 }
 
 .people-employee-table th:nth-child(4),
@@ -246,7 +246,12 @@
 
 .people-employee-table th:nth-child(5),
 .people-employee-table td:nth-child(5) {
-  width: 6%;
+  width: 12%;
+}
+
+.people-employee-table th:nth-child(6),
+.people-employee-table td:nth-child(6) {
+  width: 7%;
 }
 
 .people-group-table th:nth-child(1),
@@ -269,8 +274,10 @@
   width: 8%;
 }
 
+.people-employee-table th:nth-child(5),
 .people-employee-table td:nth-child(4),
 .people-employee-table td:nth-child(5),
+.people-employee-table td:nth-child(6),
 .people-group-table td:nth-child(3),
 .people-group-table td:nth-child(4) {
   white-space: nowrap;
