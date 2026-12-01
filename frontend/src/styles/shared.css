@@ -1,5 +1,6 @@
-/* Any open modal dialog stops the page behind it from scrolling. */
-body:has([aria-modal="true"]) {
+/* Any open modal dialog stops the page behind it from scrolling.
+   Some modals stay mounted while closed inside an aria-hidden backdrop; those do not count. */
+body:has([aria-modal="true"]:not([aria-hidden="true"] *)) {
   overflow: hidden;
 }
 
