@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { csvScore } from './reportExport';
 import { fetchCampaignDashboard, fetchCampaignRatingDistribution } from './api/reports.api';
 import ReportsEmptyState from './components/ReportsEmptyState';
 import { DimensionSwitch, GroupToggles, MAX_COMPARED_GROUPS, SectionTabs } from './components/ReportFilterBar';
 import GroupPanel from './components/GroupPanel';
 import { GROUP_NOUN, reportScopeTitle, ROLE_NOUN, type Noun } from './reports.utils';
-import { ChartCard, CompletionDonut, CsvButton, Delta, DistributionBars, GroupedBars, Heatmap, MeterRows, ScoreBars, TrendLines, type HeatmapRow, type TrendSeries } from './charts/DashboardCharts';
+import { ChartCard, CompletionDonut, Delta, DistributionBars, GroupedBars, Heatmap, MeterRows, ScoreBars, TrendLines, type HeatmapRow, type TrendSeries } from './charts/DashboardCharts';
 import SectionQuestionList from './charts/SectionQuestionList';
 import { scoreColor, SERIES_COUNT, seriesColor, useChartTheme, type ChartTheme } from './charts/chartTheme';
 import ReportsLayout from './ReportsLayout';
@@ -81,15 +80,6 @@ function OverviewContent({ selectedCampaignId, validCampaignId, getAccessToken, 
   return <div className="reports-overview reports-overview-dashboard">
     <Dashboard getAccessToken={getAccessToken} data={data} distribution={distribution?.campaign ? distribution : null} distributionFailed={distributionFailed} onRetry={() => setReloadKey((value) => value + 1)} />
   </div>;
-}
-
-function matrixRows(data: CampaignDashboard, groups: DashboardGroup[], dim: Dim) {
-  return [
-    [dim.One, 'Overall', 'Completion %', ...data.sections.map((section) => section.name)],
-    ...groups.map((group) => [group.name, csvScore(group.overall.score, group.overall.availability), group.completion_rate,
-      ...data.sections.map((section) => csvScore(group.sections[String(section.id)]?.score, group.sections[String(section.id)]?.availability))]),
-    [dim.all, csvScore(data.overall.score, data.overall.availability), data.completion.rate, ...data.sections.map((section) => csvScore(section.score, section.availability))],
-  ];
 }
 
 /** The cohort the Overview compares: assignment groups, or the evaluated employees' company roles at issuance. */
@@ -214,7 +204,7 @@ function CampaignView({ theme, data, dim, cohorts, colorOf, distribution, onSect
       </ChartCard>}
     </div>
 
-    {cohorts.length > 0 && data.sections.length > 0 && <ChartCard actions={<CsvButton name={`${data.campaign.name} ${dim.many} by section`} rows={() => matrixRows(data, cohorts, dim)} />} title={`${dim.Many} × sections`} subtitle={`Each cell is the ${dim.one}’s peer rating${dim.key === 'roles' ? ' (role of the evaluated employee)' : ''} · hatched = hidden by the privacy threshold · click a cell for its questions`}>
+    {cohorts.length > 0 && data.sections.length > 0 && <ChartCard title={`${dim.Many} × sections`} subtitle={`Each cell is the ${dim.one}’s peer rating${dim.key === 'roles' ? ' (role of the evaluated employee)' : ''} · hatched = hidden by the privacy threshold · click a cell for its questions`}>
       <Heatmap theme={theme} sections={data.sections} rows={[...groupRows, campaignRow, ...companyRows]} onCell={onCell} />
     </ChartCard>}
 
@@ -255,7 +245,7 @@ function GroupsView({ theme, data, dim, groups, colorOf, onCell, onTrend, employ
     {hasScores ? <ChartCard title={`Sections by ${dim.one}`} subtitle={`Peer ratings, 1–5 · line = ${data.benchmark ? 'your groups' : 'campaign average'}${overall !== null ? ` (${overall.toFixed(2)})` : ''}`}>
       <GroupedBars theme={theme} categories={data.sections} series={series} reference={overall} />
     </ChartCard> : <p className="reports-dashboard-note">The selected {dim.many} have no released section ratings. Small {dim.many} are hidden by the privacy threshold.</p>}
-    <ChartCard actions={<CsvButton name={`${data.campaign.name} ${dim.many} by section`} rows={() => matrixRows(data, groups, dim)} />} title={`${dim.Many} × sections`} subtitle={`Selected ${dim.many} and the campaign · hatched = hidden by the privacy threshold`}>
+    <ChartCard title={`${dim.Many} × sections`} subtitle={`Selected ${dim.many} and the campaign · hatched = hidden by the privacy threshold`}>
       <Heatmap theme={theme} sections={data.sections} rows={[...groups.map((group) => ({ id: group.id, name: group.name, color: colorOf(group.id), cells: group.sections })), { id: 0, name: dim.all, emphasis: true, cells: Object.fromEntries(data.sections.map((item) => [String(item.id), item])) }, ...companyRow(data)]} onCell={onCell} />
     </ChartCard>
     {data.trend.length > 1 && <ChartCard title="Over time" subtitle={`${dim.One} peer rating in recent reportable campaigns · click a point to open that campaign`}>

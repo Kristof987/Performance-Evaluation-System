@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowDownRight, ArrowUpRight, Download, Minus } from 'lucide-react';
-import { downloadCsv, type CsvValue } from '../reportExport';
+import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Line, LineChart, Pie, PieChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatDelta, scoreColor, scoreInk, type ChartTheme } from './chartTheme';
 
@@ -180,11 +179,6 @@ export function TrendLines({ theme, points: raw, series, onSelect }: { theme: Ch
       {series.length > 1 && <Legend iconType="plainline" iconSize={14} itemSorter={null} formatter={(value) => <span style={{ color: theme.textSecondary }}>{value}</span>} wrapperStyle={{ fontSize: 12 }} />}
     </LineChart>
   </ResponsiveContainer>;
-}
-
-/** Downloads exactly what the card shows; rows are built only when clicked. */
-export function CsvButton({ name, rows }: { name: string; rows: () => CsvValue[][] }) {
-  return <button type="button" className="reports-card-action reports-csv-button reports-no-print" onClick={() => downloadCsv(name, rows())} title="Download as CSV"><Download size={13} aria-hidden="true" />CSV</button>;
 }
 
 export function ChartCard({ id, title, subtitle, actions, className = '', children }: { id?: string; title: string; subtitle?: string; actions?: ReactNode; className?: string; children: ReactNode }) {

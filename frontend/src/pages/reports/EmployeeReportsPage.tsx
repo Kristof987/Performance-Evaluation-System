@@ -11,8 +11,7 @@ import { usePageTitle } from '../../app/usePageTitle';
 import LoadError from '../../components/feedback/LoadError';
 import LoadingState from '../../components/feedback/LoadingState';
 import { GroupToggles } from './components/ReportFilterBar';
-import { ChartCard, CsvButton, Delta, SelfPeerScatter, type ScatterPoint } from './charts/DashboardCharts';
-import { csvScore } from './reportExport';
+import { ChartCard, Delta, SelfPeerScatter, type ScatterPoint } from './charts/DashboardCharts';
 import { scoreColor, seriesColor, useChartTheme, type ChartTheme } from './charts/chartTheme';
 
 function LoadingOrError({ error, retry }: { error: string; retry: () => void }) {
@@ -59,18 +58,6 @@ function sortValue(employee: EmployeeReportRow, sort: EmployeeSort) {
     case 'feedback': return -(employee.peer_completed / Math.max(1, employee.peer_assigned));
     default: return 0;
   }
-}
-
-function employeeRows(data: EmployeeReportsOverview, employees: EmployeeReportRow[]) {
-  return [
-    ['Employee', 'Email', 'Role', 'Groups', 'Peer rating', data.previous_campaign ? `Previous (${data.previous_campaign.name})` : 'Previous', 'Self rating', 'Peer reviews completed', 'Peer reviews assigned', ...data.sections.map((section) => section.name)],
-    ...employees.map((employee) => {
-      const summary = employee.performance_summary;
-      return [employee.employee_name, employee.email, employee.company_role, employee.groups.join('; '), csvScore(summary.overall_peer_score, summary.availability),
-        csvScore(summary.previous_overall_peer_score), csvScore(summary.overall_self_score), employee.peer_completed, employee.peer_assigned,
-        ...data.sections.map((section) => csvScore(summary.section_scores[String(section.id)]))];
-    }),
-  ];
 }
 
 function EmployeeReportsContent({ selectedCampaignId, validCampaignId, getAccessToken, loadingCampaigns, campaignsError, campaigns, retryCampaigns }: { selectedCampaignId: number; validCampaignId: boolean; getAccessToken: AccessTokenGetter | undefined; loadingCampaigns: boolean; campaignsError: string; campaigns: Array<{ id: number }>; retryCampaigns: () => void }) {
@@ -142,7 +129,7 @@ function EmployeeReportsContent({ selectedCampaignId, validCampaignId, getAccess
       <SelfPeerScatter theme={theme} points={scatter} onSelect={(id) => navigate(`/reports/campaigns/${selectedCampaignId}/employees/${id}`)} />
     </ChartCard>}
     <section className="reports-card reports-simple-table reports-employee-table">
-      <div className="reports-section-heading reports-heading-with-action"><h2>Employees</h2><CsvButton name={`${data.campaign.name} employees`} rows={() => employeeRows(data, employees)} /><p>Peer rating with change since {data.previous_campaign?.name ?? 'the previous campaign'}, and each section’s score from red (low) to green (high).</p></div>
+      <div className="reports-section-heading"><h2>Employees</h2><p>Peer rating with change since {data.previous_campaign?.name ?? 'the previous campaign'}, and each section’s score from red (low) to green (high).</p></div>
       <div className="reports-detail-filters reports-employee-filters"><input type="search" placeholder="Search employees" aria-label="Search employees" value={query} onChange={(event) => setQuery(event.target.value)} /><select value={role} onChange={(event) => setRole(event.target.value)} aria-label="Filter by company role"><option value="all">All roles</option>{roleOptions.map((item) => <option value={item} key={item}>{item}</option>)}</select><select value={sort} onChange={(event) => setSort(event.target.value as EmployeeSort)} aria-label="Sort employees">{SORTS.filter((item) => item.value !== 'change' || data.previous_campaign).map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}{data.sections.length > 0 && <optgroup label="Lowest first in section">{data.sections.map((section) => <option key={section.id} value={`section:${section.id}`}>{section.name}</option>)}</optgroup>}</select></div>
       {data.employees.length === 0 ? <ReportsEmptyState title="No employees in this campaign." message="Employee analytics will appear after people are assigned to campaign groups or evaluations." />
         : employees.length === 0 ? <ReportsEmptyState title="No employees match the filters." message="Adjust search, role or group filters to view employees." />

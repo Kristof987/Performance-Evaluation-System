@@ -8,8 +8,6 @@ import LoadingState from '../../components/feedback/LoadingState';
 import { fetchAnswersIndex, fetchEmployeeAnswers } from './api/reports.api';
 import ReportsEmptyState from './components/ReportsEmptyState';
 import ReportsLayout from './ReportsLayout';
-import type { CsvValue } from './reportExport';
-import { CsvButton } from './charts/DashboardCharts';
 import type { AnswersIndex, AnswersIndexEmployee, EmployeeAnswers, SubmittedAnswer, SubmittedQuestionnaire } from './types/reports.types';
 
 type Kind = 'all' | 'self' | 'peer';
@@ -82,13 +80,6 @@ function AnswersContent({ campaignId, getAccessToken }: { campaignId: number; ge
   </div>;
 }
 
-function answerText(answer: SubmittedAnswer) {
-  if (!answer.answered) return '';
-  if (answer.rating !== null) return `${answer.rating} / ${answer.scale_max}${answer.rating_label ? ` (${answer.rating_label})` : ''}`;
-  if (answer.choices.length) return answer.choices.join('; ');
-  return answer.text_answer ?? '';
-}
-
 function EmployeeAnswersView({ campaignId, employeeId, getAccessToken }: { campaignId: number; employeeId: number; getAccessToken: AccessTokenGetter | undefined }) {
   const [params, setParams] = useSearchParams();
   const [data, setData] = useState<EmployeeAnswers | null>(null);
@@ -130,11 +121,7 @@ function EmployeeAnswersView({ campaignId, employeeId, getAccessToken }: { campa
       return next;
     });
   }
-  function csvRows() {
-    const rows: CsvValue[][] = [['Employee', 'Questionnaire', 'Form', 'Section', 'Question', 'Type', 'Answer']];
-    for (const item of shown) for (const part of item.sections) for (const answer of part.answers) rows.push([data!.employee.name, item.label, item.form_name, part.section_name, answer.text, answer.type, answerText(answer)]);
-    return rows;
-  }
+
 
   const selfLine = data.self_assigned ? data.self_submitted ? 'Self-evaluation submitted' : 'Self-evaluation not submitted yet' : 'No self-evaluation';
   const peerLine = data.peer_assigned ? `${data.peer_submitted} of ${data.peer_assigned} colleagues submitted` : 'No colleague reviews assigned';
@@ -142,7 +129,6 @@ function EmployeeAnswersView({ campaignId, employeeId, getAccessToken }: { campa
   return <section className="reports-answers-detail" aria-label={`Answers for ${data.employee.name}`}>
     <header className="reports-answers-head">
       <div><h2>{data.employee.name}</h2><p>{selfLine} · {peerLine}</p></div>
-      {shown.length > 0 && <CsvButton name={`answers-${data.employee.name}`} rows={csvRows} />}
     </header>
     <div className="reports-answers-filters">
       <div className="reports-segmented" role="group" aria-label="Questionnaire type">{([['all', 'All'], ['self', 'Self'], ['peer', 'Colleagues']] as const).map(([value, label]) => <button key={value} type="button" className={kind === value ? 'active' : ''} aria-pressed={kind === value} onClick={() => change('type', value === 'all' ? null : value)}>{label}</button>)}</div>

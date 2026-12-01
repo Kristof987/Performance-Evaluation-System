@@ -4,7 +4,7 @@ import type { AccessTokenGetter } from '../../../auth/authenticated-api';
 import LoadError from '../../../components/feedback/LoadError';
 import LoadingState from '../../../components/feedback/LoadingState';
 import { fetchGroupReportDetail } from '../api/reports.api';
-import { ChartCard, CsvButton, Delta } from '../charts/DashboardCharts';
+import { ChartCard, Delta } from '../charts/DashboardCharts';
 import { scoreColor, useChartTheme } from '../charts/chartTheme';
 import type { DashboardGroup, GroupReportDetail } from '../types/reports.types';
 import EmployeeAIAnalysisPanel from './EmployeeAIAnalysisPanel';
@@ -50,8 +50,7 @@ export default function GroupPanel({ campaignId, group, campaignScore, campaignL
 
     {getAccessToken && <div className="reports-group-panel-ai"><EmployeeAIAnalysisPanel scope={{ type: 'group', campaignId, groupId: group.id }} getAccessToken={getAccessToken} /></div>}
 
-    <ChartCard title="Members" subtitle="Peer rating across the whole campaign · hidden below the privacy threshold"
-      actions={members && members.length > 0 ? <CsvButton name={`${group.name} members`} rows={() => [['Employee', 'Role', 'Reviews received', 'Reviews assigned', 'Self-evaluation', 'Peer rating'], ...members.map((member) => [member.employee_name, member.role_name, member.reviews_received, member.reviews_assigned ?? '', member.completed_self_evaluation ? 'Completed' : 'Not completed', member.peer_score != null ? member.peer_score.toFixed(2) : ''])]} /> : undefined}>
+    <ChartCard title="Members" subtitle="Peer rating across the whole campaign · hidden below the privacy threshold">
       {error ? <LoadError message={error} onRetry={() => { setError(''); setReload((value) => value + 1); }} />
         : !members ? <LoadingState variant="section" label="Loading members" />
         : members.length === 0 ? <p className="reports-chart-notice">This group has no members in the campaign.</p>

@@ -5,8 +5,7 @@ import type { SectionQuestion, SectionQuestionCell, SectionQuestions } from '../
 import type { AccessTokenGetter } from '../../../auth/authenticated-api';
 import LoadError from '../../../components/feedback/LoadError';
 import LoadingState from '../../../components/feedback/LoadingState';
-import { ChartCard, CsvButton, Delta } from './DashboardCharts';
-import { csvScore } from '../reportExport';
+import { ChartCard, Delta } from './DashboardCharts';
 import { ChevronDown } from 'lucide-react';
 import { scoreColor, type ChartTheme } from './chartTheme';
 
@@ -86,16 +85,6 @@ function Breakdown({ theme, question, groups, colorOf, allLabel }: { theme: Char
   </div>;
 }
 
-function questionRows(data: SectionQuestions) {
-  return [
-    ['Question', 'Type', 'Answers', 'Peer average', data.previous_campaign ? `Previous (${data.previous_campaign.name})` : 'Previous', 'Self average', ...data.groups.map((group) => group.name)],
-    ...data.questions.map((question) => [question.text, question.type, question.availability === 'suppressed' ? 'Hidden' : question.response_count,
-      question.category === 'text' ? '' : csvScore(question.average, question.availability), csvScore(question.previous_average),
-      question.category === 'text' ? '' : csvScore(question.self.average, question.self.availability),
-      ...data.groups.map((group) => question.category === 'text' ? '' : csvScore(question.groups[String(group.id)]?.average, question.groups[String(group.id)]?.availability))]),
-  ];
-}
-
 export default function SectionQuestionList({ theme, campaignId, sectionId, groupIds, colorOf, getAccessToken, dimension = 'groups', allLabel: allOverride }: {
   /** Name of the campaign-wide column, when it is not simply all groups or roles. */
   allLabel?: string;
@@ -139,7 +128,7 @@ export default function SectionQuestionList({ theme, campaignId, sectionId, grou
 
   return <ChartCard id="section-questions" className="reports-q-card" title={`Questions in ${current?.section.name ?? 'this section'}`}
     subtitle={`Peer average per question, 1–5 · click a question for its answers by ${dimension === 'roles' ? 'role' : 'group'}${hasSelf ? ' · ◆ = self rating' : ''}${current?.previous_campaign ? ` · | = ${current.previous_campaign.name}` : ''}`}
-    actions={<span className="reports-card-actions">{current && <CsvButton name={`${current.campaign.name} ${current.section.name} questions`} rows={() => questionRows(current)} />}{rated.length > 1 && <label className="reports-q-order reports-no-print"><span>Order</span><select value={order} onChange={(event) => setOrder(event.target.value as Order)}>{ORDERS.filter((item) => item.value !== 'change' || current?.previous_campaign).map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>}</span>}>
+    actions={<span className="reports-card-actions">{rated.length > 1 && <label className="reports-q-order reports-no-print"><span>Order</span><select value={order} onChange={(event) => setOrder(event.target.value as Order)}>{ORDERS.filter((item) => item.value !== 'change' || current?.previous_campaign).map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>}</span>}>
     {error ? <LoadError message={error} onRetry={() => setReloadKey((value) => value + 1)} />
       : !current ? <LoadingState variant="section" label="Loading questions" />
       : <>

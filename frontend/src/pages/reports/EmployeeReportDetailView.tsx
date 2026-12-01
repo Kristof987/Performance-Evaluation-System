@@ -5,9 +5,8 @@ import QuestionAnalytics from './components/QuestionAnalytics';
 import type { EmployeeReportDetail } from './types/reports.types';
 import type { AccessTokenGetter } from '../../auth/authenticated-api';
 import { useDates } from '../../app/dates';
-import { ChartCard, CsvButton, Delta, GapBars, GroupedBars, ProfileRadar, TrendLines, type TrendSeries } from './charts/DashboardCharts';
+import { ChartCard, Delta, GapBars, GroupedBars, ProfileRadar, TrendLines, type TrendSeries } from './charts/DashboardCharts';
 import { scoreColor, useChartTheme } from './charts/chartTheme';
-import { csvScore } from './reportExport';
 import { useNavigate } from 'react-router';
 
 function formatScore(value: number | null) {
@@ -97,11 +96,7 @@ export default function EmployeeReportDetailView({ data, onBack, getAccessToken 
     </section>
     {scoredSections.length === 0 ? <section className="reports-card"><ReportsEmptyState title={emptyState.title} message={emptyState.message} /></section> : <div className="reports-viz-grid">
       <ChartCard title="Section profile" subtitle={`Peer rating per section, 1–5 · click a section for its questions${hiddenSections.length ? ` · ${hiddenSections.length} hidden for confidentiality` : ''}`}
-        actions={<span className="reports-card-actions"><CsvButton name={`${data.employee.name} ${data.campaign.name} sections`} rows={() => [
-          ['Section', 'Peer rating', 'Self rating', data.previous_campaign ? `Previous (${data.previous_campaign.name})` : 'Previous', ...(benchmarkGroup ? [`${benchmarkGroup.name} average`] : []), ...(data.benchmarks.campaign ? ['Campaign average'] : [])],
-          ...data.sections.map((section) => [section.name, csvScore(section.peer_score, section.peer_availability), csvScore(section.self_score, section.self_availability), csvScore(data.previous?.sections[String(section.id)]),
-            ...(benchmarkGroup ? [csvScore(benchmarkGroup.sections[String(section.id)])] : []), ...(data.benchmarks.campaign ? [csvScore(data.benchmarks.campaign.sections[String(section.id)])] : [])]),
-        ]} />{data.benchmarks.groups.length > 1 && <label className="reports-q-order reports-no-print"><span>Group</span><select value={benchmarkGroup?.id} onChange={(event) => setBenchmarkGroupId(Number(event.target.value))}>{data.benchmarks.groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label>}</span>}>
+        actions={<span className="reports-card-actions">{data.benchmarks.groups.length > 1 && <label className="reports-q-order reports-no-print"><span>Group</span><select value={benchmarkGroup?.id} onChange={(event) => setBenchmarkGroupId(Number(event.target.value))}>{data.benchmarks.groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label>}</span>}>
         {scoredSections.length >= 3
           ? <ProfileRadar theme={theme} sections={scoredSections} series={profiles} onSelect={openQuestions} />
           : <GroupedBars theme={theme} categories={scoredSections} series={profiles.map((profile, index) => ({ id: index, name: profile.name, color: profile.color, values: profile.values }))} />}
