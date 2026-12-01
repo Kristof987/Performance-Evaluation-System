@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core';
-import { Archive, ArrowLeft, ChevronDown, ChevronRight, FilePlus2, FileSpreadsheet, FileText, GripVertical, Layers3, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { Archive, ArrowLeft, Check, ChevronDown, ChevronRight, FilePlus2, FileSpreadsheet, FileText, GripVertical, Layers3, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { useAppAuth } from '../../auth/AppAuth';
 import { ApiAccessError } from '../../auth/authenticated-api';
 import AppLayout from '../layout/AppLayout';
@@ -38,6 +38,8 @@ function importedQuestion(question: AIGeneratedQuestion): FormQuestion {
 }
 const sectionQuestions = (blocks: FormBlock[], id: number) => blocks.find((block) => block.type === 'section' && block.section_id === id)?.type === 'section' ? (blocks.find((block) => block.type === 'section' && block.section_id === id) as Extract<FormBlock, { type: 'section' }>).questions : [];
 function isScale(question: FormQuestion) { return question.type === 'Scale'; }
+
+const AUTOSAVE_DELAY_MS = 1200;
 
 export default function Forms() {
   const { state, retryAuth0, getAccessToken: getAccessTokenSilently } = useAppAuth();
@@ -84,6 +86,8 @@ export default function Forms() {
   const [navigationSaveFailed, setNavigationSaveFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const saveRequestPending = useRef(false);
+  // The draft that last failed to save; autosave waits for the next edit instead of retrying it.
+  const [failedDraft, setFailedDraft] = useState<string | null>(null);
   const navigationTrigger = useRef<HTMLElement | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [sectionName, setSectionName] = useState('');
@@ -117,6 +121,21 @@ export default function Forms() {
   const selectedQuestion = selected?.type === 'question' && draft ? allQuestions(draft.questions).find((question) => question.id === selected.id) ?? null : null;
   const sectionNameFor = (id: number) => sections.find((section) => section.id === id)?.name ?? `Section ${id}`;
   const createTemplate = templates.find((item) => item.id === createTemplateId);
+  // Saved forms and templates autosave. New drafts (blank template, AI or Excel import) are created by an explicit save.
+  const autosaves = selectedId !== null && canManageForms && !selectedArchived;
+  const draftJson = draft === null ? null : JSON.stringify(draft);
+
+  useEffect(() => {
+    if (!autosaves || !dirty || saving || draftJson === failedDraft) return;
+    const timer = window.setTimeout(() => { void save(true); }, AUTOSAVE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  });
+  useEffect(() => {
+    if (!dirty && !saving) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty, saving]);
 
   useEffect(() => {
     if (!newFormOpen) return;
@@ -209,8 +228,10 @@ export default function Forms() {
     if (saveRequestPending.current) return;
     if (!dirty) { action(); return; }
     navigationTrigger.current = document.activeElement as HTMLElement;
-    setNavigationSaveFailed(false);
-    setPendingNavigation(() => action);
+    const ask = () => { setNavigationSaveFailed(autosaves); setPendingNavigation(() => action); };
+    // An autosaving form is saved on the way out; the dialog only appears if that fails.
+    if (autosaves) void save(true).then((ok) => { if (ok) action(); else ask(); });
+    else ask();
   }
   function selectItem(item: ReviewForm) {
     if (mode === 'forms' && item.id === selectedId) return;
@@ -367,20 +388,23 @@ export default function Forms() {
     const position = event.over?.data.current?.position as DropPosition | undefined;
     if (item && position) moveItem(item, position);
   }
-  async function save(): Promise<boolean> {
+  async function save(auto = false): Promise<boolean> {
     if (!draft || !canManageForms || saveRequestPending.current) return false;
-    if (!draft.name.trim()) { setMessage('Name is required.'); return false; }
+    const sent = draft;
+    if (!sent.name.trim()) { setMessage('Name is required.'); setFailedDraft(JSON.stringify(sent)); return false; }
     saveRequestPending.current = true;
     setSaving(true);
     try {
-      const payload = { ...draft, name: draft.name.trim(), description: draft.description.trim() };
+      const payload = { ...sent, name: sent.name.trim(), description: sent.description.trim() };
       const savedItem = mode === 'templates' ? selectedId === null ? await createFormTemplate(getAccessTokenSilently, payload) : await updateFormTemplate(getAccessTokenSilently, selectedId, payload) : selectedId === null ? await createForm(getAccessTokenSilently, payload) : await updateForm(getAccessTokenSilently, selectedId, payload);
       const setItems = mode === 'templates' ? setTemplates : setForms;
       setItems((items) => items.some((item) => item.id === savedItem.id) ? items.map((item) => item.id === savedItem.id ? savedItem : item) : [savedItem, ...items]);
-      choose(savedItem); setMessage('');
-      toast.success(`“${savedItem.name}” saved`);
+      setMessage(''); setFailedDraft(null);
+      // Autosave keeps editing where it is: edits made during the request stay in the draft and save next.
+      if (auto && selectedId !== null) setSaved(copy(sent));
+      else { choose(savedItem); toast.success(`“${savedItem.name}” saved`); }
       return true;
-    } catch (error) { handleAccessError(error); setMessage(error instanceof Error ? error.message : 'Save failed.'); return false; }
+    } catch (error) { handleAccessError(error); setFailedDraft(JSON.stringify(sent)); setMessage(error instanceof Error ? error.message : 'Save failed.'); return false; }
     finally { saveRequestPending.current = false; setSaving(false); }
   }
   async function saveAndContinue() {
@@ -495,7 +519,9 @@ export default function Forms() {
       {mode === 'templates' && templatesLoading && <LoadingState variant="section" label="Loading templates" />}
       {mode === 'templates' && !templatesLoading && !templatesError && templates.length === 0 && <div className="forms-editor-state">No templates yet. Create a template to reuse a questionnaire.</div>}
       <div className={`forms-editor-list${!draft ? ' forms-overview-list' : ''}`}>{currentItems.map((item) => <button key={item.id} className={`forms-editor-form-item${item.id === selectedId ? ' active' : ''}`} onClick={() => selectItem(item)}>{!draft ? <><FileText className="forms-overview-icon" size={18} aria-hidden="true" /><span className="forms-overview-details"><strong>{item.name}</strong></span><span className="forms-overview-count">{allQuestions(item.questions).length} questions</span><ChevronRight className="forms-overview-chevron" size={16} aria-hidden="true" /></> : <><strong>{item.name}</strong><span>{allQuestions(item.questions).length} questions</span></>}</button>)}</div></aside>
-      {draft && <><section className="card forms-editor-card forms-editor-panel"><button className="forms-editor-back" type="button" onClick={backToOverview}><ArrowLeft size={16} aria-hidden="true" /> Back to {mode}</button>{draft && (!canManageForms || selectedArchived) ? <div className="forms-editor-empty"><h2>{draft.name}</h2><p>{allQuestions(draft.questions).length} questions · {selectedArchived ? 'Archived' : 'Read-only access'}</p>{selectedArchived && <InlineMessage tone="info">Past campaigns and reports still use this form. Restore it to edit it or use it in new campaigns.</InlineMessage>}{message && <InlineMessage tone={messageTone}>{message}</InlineMessage>}<div className="forms-editor-header-actions"><button className="btn btn-secondary" onClick={() => setPreviewOpen(true)}>Preview questionnaire</button>{selectedArchived && canManageForms && <button className="btn btn-primary" type="button" disabled={removing} onClick={() => { void restoreCurrent(); }}>{removing ? <Pending label="Restoring" /> : 'Restore form'}</button>}</div></div> : draft ? <><div className="forms-editor-header"><div className="forms-editor-header-title"><h2>{draft.name}</h2><p>{allQuestions(draft.questions).length} questions</p></div><div className="forms-editor-header-actions">{selectedItem && <button className="btn btn-secondary forms-remove-button" type="button" disabled={removing || saving} onClick={() => { void removeCurrent(); }}>{mode === 'forms' && selectedItem.usedInCampaigns ? <><Archive size={14} aria-hidden="true" /> Archive</> : <><Trash2 size={14} aria-hidden="true" /> Delete</>}</button>}<button className="btn btn-secondary" onClick={() => setPreviewOpen(true)}>Preview</button><button className="btn btn-secondary" disabled={!dirty || saving} onClick={() => { if (saved) setDraft(copy(saved)); setSelected(null); }}>Discard</button><button className="btn btn-primary" disabled={!dirty || saving} onClick={() => { void save(); }}>{saving ? <Pending label="Saving" /> : 'Save changes'}</button></div></div>
+      {draft && <><section className="card forms-editor-card forms-editor-panel"><button className="forms-editor-back" type="button" onClick={backToOverview}><ArrowLeft size={16} aria-hidden="true" /> Back to {mode}</button>{draft && (!canManageForms || selectedArchived) ? <div className="forms-editor-empty"><h2>{draft.name}</h2><p>{allQuestions(draft.questions).length} questions · {selectedArchived ? 'Archived' : 'Read-only access'}</p>{selectedArchived && <InlineMessage tone="info">Past campaigns and reports still use this form. Restore it to edit it or use it in new campaigns.</InlineMessage>}{message && <InlineMessage tone={messageTone}>{message}</InlineMessage>}<div className="forms-editor-header-actions"><button className="btn btn-secondary" onClick={() => setPreviewOpen(true)}>Preview questionnaire</button>{selectedArchived && canManageForms && <button className="btn btn-primary" type="button" disabled={removing} onClick={() => { void restoreCurrent(); }}>{removing ? <Pending label="Restoring" /> : 'Restore form'}</button>}</div></div> : draft ? <><div className="forms-editor-header"><div className="forms-editor-header-title"><h2>{draft.name}</h2><p>{allQuestions(draft.questions).length} questions</p></div><div className="forms-editor-header-actions">{selectedItem && <button className="btn btn-secondary forms-remove-button" type="button" disabled={removing || saving} onClick={() => { void removeCurrent(); }}>{mode === 'forms' && selectedItem.usedInCampaigns ? <><Archive size={14} aria-hidden="true" /> Archive</> : <><Trash2 size={14} aria-hidden="true" /> Delete</>}</button>}<button className="btn btn-secondary" onClick={() => setPreviewOpen(true)}>Preview</button>{autosaves
+        ? <span className={`forms-autosave-status${failedDraft !== null && draftJson === failedDraft ? ' failed' : ''}`} role="status">{saving ? <Pending label="Saving" /> : !dirty ? <><Check size={14} aria-hidden="true" />All changes saved</> : draftJson === failedDraft ? 'Not saved' : 'Unsaved changes'}</span>
+        : <><button className="btn btn-secondary" disabled={!dirty || saving} onClick={() => { if (saved) setDraft(copy(saved)); setSelected(null); }}>Discard</button><button className="btn btn-primary" disabled={saving} onClick={() => { void save(); }}>{saving ? <Pending label="Saving" /> : `Save ${mode === 'templates' ? 'template' : 'form'}`}</button></>}</div></div>
         <label className="form-field forms-editor-field"><span className="form-label">Name</span><input className="form-control" aria-label="Name" ref={editorNameInput} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label><label className="form-field forms-editor-field"><span className="form-label">Description</span><textarea className="form-control" aria-label="Description" value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label>{aiDraftActive && selectedId === null && <p className="forms-ai-label" role="note"><strong>AI-generated draft.</strong> Check every question for accuracy, fairness and tone before saving; you are responsible for the final questionnaire.</p>}{message && <InlineMessage tone={messageTone} className="forms-editor-inline-message">{message}</InlineMessage>}
           <div className="forms-editor-section"><div className="forms-editor-section-head"><h3>Questionnaire structure</h3><div><button className="btn btn-secondary" onClick={() => appendQuestion()}>Add question</button><select className="form-control" aria-label="Add section" value="" onChange={(event) => { if (event.target.value === 'create') { setBuilderSectionName(''); setBuilderSectionError(''); } else if (event.target.value) appendSection(Number(event.target.value)); }}><option value="">Add section</option>{sections.filter((section) => !section.is_archived && !draft.questions.some((block) => block.type === 'section' && block.section_id === section.id)).map((section) => <option key={section.id} value={section.id}>{section.name}</option>)}{canManageSections && <option value="create">Create new section...</option>}</select></div></div>
             {builderSectionName !== null && <form className="forms-builder-section-create" onSubmit={(event) => { event.preventDefault(); void saveSection(true); }}><label className="form-field forms-editor-field"><span className="form-label">New reusable section name</span><input className="form-control" autoFocus value={builderSectionName} disabled={sectionPending} onChange={(event) => { setBuilderSectionName(event.target.value); setBuilderSectionError(''); }} /></label><button className="btn btn-primary" type="submit" disabled={sectionPending || !builderSectionName.trim()}>{sectionPending ? <Pending label="Creating" /> : 'Create and add'}</button><button className="btn btn-secondary" type="button" disabled={sectionPending} onClick={() => { setBuilderSectionName(null); setBuilderSectionError(''); }}>Cancel</button>{builderSectionError && <InlineMessage tone="error">{builderSectionError}</InlineMessage>}</form>}

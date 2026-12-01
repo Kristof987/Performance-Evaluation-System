@@ -1335,6 +1335,9 @@ button.forms-editor-nav-item {
   margin: 0;
 }
 
+.forms-autosave-status { align-items: center; color: var(--color-text-muted); display: inline-flex; font-size: 13px; gap: 6px; min-height: 34px; padding: 0 4px; white-space: nowrap; }
+.forms-autosave-status.failed { color: var(--color-danger); font-weight: 600; }
+
 .forms-editor-header-actions {
   display: flex;
   align-items: center;
