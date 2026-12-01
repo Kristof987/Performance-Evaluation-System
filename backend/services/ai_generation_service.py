@@ -33,7 +33,8 @@ and one or more fact_ids selected ONLY from the supplied F-handles.
 Facts of type observation:peer_comment are colleagues' written comments, one per fact.
 Read all of them and list the themes that matter: recurring points, or one important
 point, each as a short label in your own words with a tone (positive, negative or
-mixed) and the fact_ids of every comment that raises it. Use as many themes as the
+mixed) and the fact_ids of every comment that raises it. A theme cites ONLY
+observation:peer_comment facts, never scores, comparisons or self-reports. Use as many themes as the
 comments warrant, none if there are no comments. Findings may also cite comments.
 Never quote or closely paraphrase a comment, never describe a single comment so that
 its author could be recognized, and never guess who wrote what. Describe how widely
@@ -632,12 +633,13 @@ def _resolve_generated_analysis(analysis: GeneratedAnalysis, registry: dict[str,
             supporting_evidence_ids=sorted(set().union(*(fact.evidence_ids for fact in selected))),
         )
 
-    def resolve_theme(theme, index: int) -> AnalysisTheme:
-        if any(handle not in registry for handle in theme.fact_ids):
-            raise AnalysisGenerationError("invalid_analysis_evidence", category="unknown_fact_handle", diagnostic={
-                "section": "themes", "finding_index": index, "validator": "_resolve_generated_analysis",
-                "rule": "unknown_fact_handle"})
-        selected = [registry[handle] for handle in theme.fact_ids]
+    def resolve_theme(theme) -> AnalysisTheme | None:
+        # Themes only summarize colleagues' comments. One that also cites anything else is dropped
+        # rather than failing the whole analysis: the findings still stand, and nothing unsupported is kept.
+        selected = [registry.get(handle) for handle in theme.fact_ids]
+        if not selected or any(fact is None or fact.kind != "observation:peer_comment" for fact in selected):
+            logger.info("AI analysis theme dropped: it cited facts other than colleagues' comments")
+            return None
         return AnalysisTheme(label=theme.label, tone=theme.tone, fact_ids=[fact.identifier for fact in selected],
                              supporting_evidence_ids=sorted(set().union(*(fact.evidence_ids for fact in selected))))
 
@@ -645,7 +647,7 @@ def _resolve_generated_analysis(analysis: GeneratedAnalysis, registry: dict[str,
         canonical = EmployeeAIAnalysis(overall_assessment=resolve(analysis.overall_assessment, "overall_assessment", 0),
                                        strengths=[resolve(item, "strengths", index) for index, item in enumerate(analysis.strengths)],
                                        development_areas=[resolve(item, "development_areas", index) for index, item in enumerate(analysis.development_areas)],
-                                       themes=[resolve_theme(item, index) for index, item in enumerate(analysis.themes)])
+                                       themes=[theme for theme in map(resolve_theme, analysis.themes) if theme is not None])
     except ValidationError:
         raise AnalysisGenerationError("invalid_analysis_output", category="invalid_resolved_structure") from None
     return verify(canonical)

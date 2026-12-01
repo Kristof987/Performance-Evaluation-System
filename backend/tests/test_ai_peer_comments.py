@@ -144,18 +144,22 @@ def test_themes_count_distinct_colleagues_and_quotes_are_rejected(db, monkeypatc
     assert error.value.category == "correction_failed"
 
 
-def test_themes_may_only_cite_comments(db, monkeypatch):
+def test_themes_citing_anything_but_comments_are_dropped(db, monkeypatch):
     world = World(db, ["Anna", "Béla", "Cecil"])
     world.review(world.people[1], 4, "Helpful.")
     world.review(world.people[2], 4, "Kind.")
 
     def build(facts):
         peer = next(handle for description, handle in facts.items() if description.startswith("peer feedback on"))
+        comments = comment_handles(facts)
         return GeneratedAnalysis(overall_assessment=GeneratedFinding(assessment="Positive", reasoning="Peer feedback is positive.", fact_ids=[peer]),
-                                 strengths=[], development_areas=[], themes=[GeneratedTheme(label="Rated well", tone="positive", fact_ids=[peer])])
-    with pytest.raises(ai_generation_service.AnalysisGenerationError) as error:
-        generate(db, world, [build], monkeypatch)
-    assert error.value.category == "correction_failed"
+                                 strengths=[], development_areas=[],
+                                 themes=[GeneratedTheme(label="Rated well", tone="positive", fact_ids=[peer]),
+                                         GeneratedTheme(label="Mixed sources", tone="positive", fact_ids=[peer, comments[0]]),
+                                         GeneratedTheme(label="Supportive", tone="positive", fact_ids=comments)])
+    analysis, calls = generate(db, world, [build], monkeypatch)
+    assert calls == [None]
+    assert [theme.label for theme in analysis.themes] == ["Supportive"]
 
 
 def test_translation_must_match_item_for_item_without_numbers_or_quotes():
