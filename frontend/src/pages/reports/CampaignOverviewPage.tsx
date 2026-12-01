@@ -83,15 +83,6 @@ function OverviewContent({ selectedCampaignId, validCampaignId, getAccessToken, 
   </div>;
 }
 
-function sectionRows(data: CampaignDashboard) {
-  return [
-    ['Section', 'Peer rating', data.previous_campaign ? `Previous (${data.previous_campaign.name})` : 'Previous', 'Change'],
-    ...data.sections.map((section) => [section.name, csvScore(section.score, section.availability), csvScore(section.previous_score),
-      section.availability === 'available' && section.score !== null && section.previous_score !== null ? (section.score - section.previous_score).toFixed(2) : '']),
-    ['All sections', csvScore(data.overall.score, data.overall.availability), csvScore(data.overall.previous_score), ''],
-  ];
-}
-
 function matrixRows(data: CampaignDashboard, groups: DashboardGroup[], dim: Dim) {
   return [
     [dim.One, 'Overall', 'Completion %', ...data.sections.map((section) => section.name)],
@@ -211,7 +202,7 @@ function CampaignView({ theme, data, dim, cohorts, colorOf, distribution, onSect
     </section>
 
     <div className="reports-viz-grid">
-      {reportable.length > 0 && <ChartCard actions={<CsvButton name={`${data.campaign.name} sections`} rows={() => sectionRows(data)} />} title="Average rating by section" subtitle={`Peer ratings, 1–5 · colour follows the score · line = ${data.benchmark ? 'your groups' : 'campaign average'}${hiddenSections ? ` · ${hiddenSections} hidden or without ratings` : ''}`}>
+      {reportable.length > 0 && <ChartCard title="Average rating by section" subtitle={`Peer ratings, 1–5 · colour follows the score · line = ${data.benchmark ? 'your groups' : 'campaign average'}${hiddenSections ? ` · ${hiddenSections} hidden or without ratings` : ''}`}>
         <ScoreBars theme={theme} rows={reportable.map((item) => ({ id: item.id, name: item.name, score: item.score, previous: item.previous_score }))} reference={overall} referenceLabel={data.benchmark ? 'Your groups' : 'Campaign average'} onSelect={onSection} />
       </ChartCard>}
       {reportable.length > 0 && <ChartCard title="Strengths and development areas" subtitle={data.previous_campaign ? `Change since ${data.previous_campaign.name}` : 'Sections from highest to lowest'}>
