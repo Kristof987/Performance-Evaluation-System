@@ -92,9 +92,6 @@
   white-space: nowrap;
   border: 0;
 }
-body.modal-open {
-  overflow: hidden;
-}
 .campaign-page .campaign-view progress {
   display: block;
   width: 120px;

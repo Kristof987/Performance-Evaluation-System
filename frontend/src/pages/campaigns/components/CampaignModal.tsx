@@ -29,10 +29,8 @@ export default function CampaignModal({
       }
     };
     document.addEventListener('focusin', handleFocus);
-    document.body.classList.add('modal-open');
     return () => {
       document.removeEventListener('focusin', handleFocus);
-      document.body.classList.remove('modal-open');
       openerRef.current?.focus();
     };
   }, []);
