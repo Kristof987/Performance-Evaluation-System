@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useApiResource } from '../../app/useApiResource';
 import { Link } from 'react-router';
 import AppLayout from '../layout/AppLayout';
 import { useAppAuth } from '../../auth/AppAuth';
@@ -44,25 +45,16 @@ export default function EmployeeHome({ forceEmptyState = false }: EmployeeHomePr
   const { state, getAccessToken, retryAuth0 } = useAppAuth();
   const user = state.status === 'authenticated' ? state.user : null;
   const userId = user?.id;
-  const [evaluations, setEvaluations] = useState<AssignedEvaluation[]>([]);
-  const [restrictedCampaigns, setRestrictedCampaigns] = useState<Array<{ campaignId: number; campaignName: string; status: 'paused' | 'closed' }>>([]);
-  const [currentDate, setCurrentDate] = useState<string | null>(null);
-  const [loading, setLoading] = useState(!forceEmptyState && user !== null);
-  const [error, setError] = useState('');
   const [historyLimit, setHistoryLimit] = useState(5);
-
-  useEffect(() => {
-    if (forceEmptyState || userId === undefined || !getAccessToken) return;
-    const controller = new AbortController();
-    fetchEmployeeDashboard(getAccessToken, userId, controller.signal)
-      .then((dashboard) => { if (!controller.signal.aborted) { setEvaluations(dashboard.evaluations); setRestrictedCampaigns(dashboard.restrictedCampaigns); setCurrentDate(dashboard.currentDate); } })
-      .catch((cause: unknown) => {
-        if (cause instanceof ApiAccessError && cause.status === 401) retryAuth0();
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Evaluations could not be loaded.');
-      })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
-  }, [forceEmptyState, userId, getAccessToken]);
+  const { data: dashboard, error } = useApiResource(forceEmptyState || userId === undefined || !getAccessToken ? null : (signal) =>
+    fetchEmployeeDashboard(getAccessToken, userId, signal).catch((cause: unknown) => {
+      if (cause instanceof ApiAccessError && cause.status === 401) retryAuth0();
+      throw cause;
+    }), [forceEmptyState, userId], 'Evaluations could not be loaded.');
+  const evaluations = dashboard?.evaluations ?? [];
+  const restrictedCampaigns = dashboard?.restrictedCampaigns ?? [];
+  const currentDate = dashboard?.currentDate ?? null;
+  const loading = !forceEmptyState && user !== null && !dashboard && !error;
 
   const { actionable, completed, nextDeadline, upcoming, history } = dashboardWork(forceEmptyState ? [] : evaluations);
   const firstName = user?.employee.full_name.split(' ')[0] || 'Employee';

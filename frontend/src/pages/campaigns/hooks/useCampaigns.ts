@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import { useApiResource } from '../../../app/useApiResource';
 import { useNavigate } from 'react-router';
 import type {
-  Campaign,
   CampaignFormValues,
   CampaignStatusFilter,
   UpdateCampaignField,
@@ -18,12 +18,12 @@ export function useCampaigns() {
   const { state, retryAuth0, getAccessToken: getAccessTokenSilently } = useAppAuth();
   const user = state.status === 'authenticated' && state.mode === 'auth0' ? state.user : null;
   const canManageCampaigns = user?.permissions.includes('campaigns.manage') ?? false;
-  const [campaignList, setCampaignList] = useState<Campaign[]>([]);
+  const loaded = useApiResource((signal) => fetchCampaigns(getAccessTokenSilently, signal)
+    .catch((error: unknown) => { if (error instanceof ApiAccessError) retryAuth0(); throw error; }), [], 'Campaigns could not be loaded.');
+  const campaignList = loaded.data ?? [];
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] =
     useState<CampaignStatusFilter>('All statuses');
-  const [isCampaignsLoading, setIsCampaignsLoading] = useState(true);
-  const [campaignsError, setCampaignsError] = useState('');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [form, setForm] = useState<CampaignFormValues>(emptyCampaignForm);
   const [createMessage, setCreateMessage] = useState('');
@@ -38,23 +38,6 @@ export function useCampaigns() {
   );
   const summaryCampaigns = campaignList.filter((campaign) =>
     statusFilter === 'Archived' ? campaign.isArchived : !campaign.isArchived);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchCampaigns(getAccessTokenSilently, controller.signal)
-      .then((campaigns) => {
-        if (!controller.signal.aborted) setCampaignList(campaigns);
-      })
-      .catch((error: unknown) => {
-        if (error instanceof ApiAccessError) retryAuth0();
-        if (!controller.signal.aborted)
-          setCampaignsError(error instanceof ApiAccessError ? error.message : 'Campaigns could not be loaded.');
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setIsCampaignsLoading(false);
-      });
-    return () => controller.abort();
-  }, [getAccessTokenSilently]);
 
   const updateForm: UpdateCampaignField = (field, value) => {
     setForm((current) => ({ ...current, [field]: value }));
@@ -87,7 +70,7 @@ export function useCampaigns() {
     setCreateMessage('');
     try {
       const saved = await createCampaign(getAccessTokenSilently, form);
-      setCampaignList((current) => [saved, ...current]);
+      loaded.setData([saved, ...campaignList]);
        setIsCreateOpen(false);
        setForm(emptyCampaignForm);
        toast.success(`“${saved.name}” created as a draft`);
@@ -110,8 +93,8 @@ export function useCampaigns() {
     setSearchQuery,
     statusFilter,
     setStatusFilter,
-    isCampaignsLoading,
-    campaignsError,
+    isCampaignsLoading: loaded.loading,
+    campaignsError: loaded.error,
     isCreateOpen,
     form,
     createMessage,

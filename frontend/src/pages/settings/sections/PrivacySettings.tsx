@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useApiResource } from '../../../app/useApiResource';
 import { useAppAuth } from '../../../auth/AppAuth';
 import { fetchWorkspaceSettings, patchWorkspaceSettings, type WorkspaceSettings } from '../workspace.api';
 import SaveBar from './SaveBar';
@@ -20,29 +21,16 @@ function parse(value: string) {
 export default function PrivacySettings() {
   const toast = useToast();
   const { getAccessToken } = useAppAuth();
-  const [saved, setSaved] = useState<WorkspaceSettings | null>(null);
   const [draft, setDraft] = useState<Draft>({ peers: '', cohort: '' });
-  const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const { data: saved, error: loadError, reload, setData: setSaved } = useApiResource<WorkspaceSettings>(async (signal) => {
+    const settings = await fetchWorkspaceSettings(getAccessToken, signal);
+    setDraft({ peers: String(settings.min_individual_peer_reviewers), cohort: String(settings.min_aggregate_evaluatees) });
+    return settings;
+  }, [], 'Privacy settings could not load.');
 
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchWorkspaceSettings(getAccessToken, controller.signal)
-      .then((settings) => {
-        if (controller.signal.aborted) return;
-        setSaved(settings);
-        setDraft({ peers: String(settings.min_individual_peer_reviewers), cohort: String(settings.min_aggregate_evaluatees) });
-        setLoadError('');
-      })
-      .catch((cause: unknown) => {
-        if (!controller.signal.aborted) setLoadError(cause instanceof Error ? cause.message : 'Privacy settings could not load.');
-      });
-    return () => controller.abort();
-  }, [getAccessToken, attempt]);
-
-  if (loadError) return <LoadError message={loadError} onRetry={() => setAttempt((value) => value + 1)} />;
+  if (loadError) return <LoadError message={loadError} onRetry={reload} />;
   if (!saved) return <LoadingState variant="page" label="Loading privacy settings" />;
 
   const peers = parse(draft.peers);

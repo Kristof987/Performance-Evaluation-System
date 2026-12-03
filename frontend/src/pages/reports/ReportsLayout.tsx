@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
+import { useApiResource } from '../../app/useApiResource';
 import { useLocation, useNavigate } from 'react-router';
 import { Printer } from 'lucide-react';
 import AppLayout from '../layout/AppLayout';
@@ -49,43 +50,23 @@ export default function ReportsLayout({ selectedCampaignId, allowWrittenFeedback
   const location = useLocation();
   const { state, getAccessToken, retryAuth0 } = useAppAuth();
   const teamOnly = state.status === 'authenticated' && hasTeamReportsOnly(state.user.permissions);
-  const accessTokenRef = useRef(getAccessToken);
-  accessTokenRef.current = getAccessToken;
-  const [campaigns, setCampaigns] = useState<ReportCampaignOption[]>([]);
-  const [loadingCampaigns, setLoadingCampaigns] = useState(true);
-  const [campaignsError, setCampaignsError] = useState('');
-  const [reloadKey, setReloadKey] = useState(0);
+  const loaded = useApiResource(async (signal) => {
+    try {
+      const items = await fetchReportCampaigns(getAccessToken, signal);
+      if (selectedCampaignId === null && items.length > 0) {
+        const initial = items.find((campaign) => reportAvailability(campaign) === null) ?? items[0];
+        navigate(`/reports/campaigns/${initial.id}`, { replace: true });
+      }
+      return items;
+    } catch (cause) {
+      if (cause instanceof ApiAccessError && !signal.aborted) retryAuth0();
+      throw cause;
+    }
+  }, [teamOnly], 'Campaigns could not be loaded.');
+  const campaigns = loaded.data ?? [];
+  const { loading: loadingCampaigns, error: campaignsError, reload: retryCampaigns } = loaded;
   const selectedCampaign = campaigns.find((campaign) => campaign.id === selectedCampaignId) ?? null;
   const selectedStatus = selectedCampaign?.campaign_status ?? null;
-
-  useEffect(() => {
-    const tokenGetter = accessTokenRef.current;
-    if (!tokenGetter) {
-      setLoadingCampaigns(false);
-      setCampaignsError('Auth0 sign-in is required to view reports.');
-      return undefined;
-    }
-    const controller = new AbortController();
-    setLoadingCampaigns(true);
-    fetchReportCampaigns(tokenGetter, controller.signal)
-      .then((items) => {
-        if (controller.signal.aborted) return;
-        setCampaigns(items);
-        setCampaignsError('');
-        if (selectedCampaignId === null && items.length > 0) {
-          const initial = items.find((campaign) => reportAvailability(campaign) === null) ?? items[0];
-          navigate(`/reports/campaigns/${initial.id}`, { replace: true });
-        }
-      })
-      .catch((cause) => {
-        if (cause instanceof ApiAccessError && !controller.signal.aborted) retryAuth0();
-        if (!controller.signal.aborted) setCampaignsError(cause instanceof Error ? cause.message : 'Campaigns could not be loaded.');
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoadingCampaigns(false);
-      });
-    return () => controller.abort();
-  }, [navigate, !!getAccessToken, reloadKey, teamOnly]);
 
   function campaignPath(campaignId: number) {
     if (location.pathname.includes('/ai-analysis')) return `/reports/campaigns/${campaignId}/ai-analysis`;
@@ -100,5 +81,5 @@ export default function ReportsLayout({ selectedCampaignId, allowWrittenFeedback
   const unavailable = selectedCampaign && !feedbackPreview && reportAvailability(selectedCampaign);
   const blocked = selectedCampaignId !== null && (loadingCampaigns || !!campaignsError || !selectedCampaign || !!unavailable);
   const heading = location.pathname === `/reports/campaigns/${selectedCampaignId}` ? 'Campaign Overview' : location.pathname.includes('/employees/') ? 'Employee Results' : location.pathname.includes('/employees') ? 'Employees' : location.pathname.includes('/ai-analysis') ? 'AI Analysis' : location.pathname.includes('/answers') ? 'All Answers' : location.pathname.includes('/questions') ? 'Question Analytics' : 'Groups';
-  return <AppLayout activePage="reports" pageClassName="reports-page"><main className="main-content reports-main"><header className="reports-header"><div className="reports-title-block"><h1>{selectedCampaign ? heading : 'Reports'}</h1>{selectedCampaign && <p className="reports-header-context"><span title={selectedCampaign.name}>{selectedCampaign.name}</span><span className="reports-status">{selectedStatus}{selectedCampaign.is_archived ? ' · Archived' : ''}</span><small>{dates.day(selectedCampaign.start_date, undefined, 'No end date')} – {dates.day(selectedCampaign.end_date, undefined, 'No end date')}</small></p>}</div><div className="reports-header-actions">{selectedCampaign && <button type="button" className="reports-print-button" onClick={() => window.print()} title="Print this view or save it as PDF"><Printer size={14} aria-hidden="true" />Print / PDF</button>}{loadingCampaigns ? null : <ReportsCampaignSelector campaigns={campaigns} selectedCampaignId={selectedCampaignId} onSelect={(campaignId) => navigate(campaignPath(campaignId))} />}</div></header>{blocked ? loadingCampaigns ? <LoadingState variant="page" label="Loading campaigns" /> : campaignsError ? <LoadError message={campaignsError} onRetry={() => setReloadKey((value) => value + 1)} /> : <ReportsEmptyState title={unavailable ? 'Results unavailable' : 'Campaign unavailable'} message={unavailable || 'The selected campaign was deleted or is not accessible.'} /> : children({ campaigns, getAccessToken, loadingCampaigns, campaignsError, retryCampaigns: () => setReloadKey((value) => value + 1) })}</main></AppLayout>;
+  return <AppLayout activePage="reports" pageClassName="reports-page"><main className="main-content reports-main"><header className="reports-header"><div className="reports-title-block"><h1>{selectedCampaign ? heading : 'Reports'}</h1>{selectedCampaign && <p className="reports-header-context"><span title={selectedCampaign.name}>{selectedCampaign.name}</span><span className="reports-status">{selectedStatus}{selectedCampaign.is_archived ? ' · Archived' : ''}</span><small>{dates.day(selectedCampaign.start_date, undefined, 'No end date')} – {dates.day(selectedCampaign.end_date, undefined, 'No end date')}</small></p>}</div><div className="reports-header-actions">{selectedCampaign && <button type="button" className="reports-print-button" onClick={() => window.print()} title="Print this view or save it as PDF"><Printer size={14} aria-hidden="true" />Print / PDF</button>}{loadingCampaigns ? null : <ReportsCampaignSelector campaigns={campaigns} selectedCampaignId={selectedCampaignId} onSelect={(campaignId) => navigate(campaignPath(campaignId))} />}</div></header>{blocked ? loadingCampaigns ? <LoadingState variant="page" label="Loading campaigns" /> : campaignsError ? <LoadError message={campaignsError} onRetry={retryCampaigns} /> : <ReportsEmptyState title={unavailable ? 'Results unavailable' : 'Campaign unavailable'} message={unavailable || 'The selected campaign was deleted or is not accessible.'} /> : children({ campaigns, getAccessToken, loadingCampaigns, campaignsError, retryCampaigns })}</main></AppLayout>;
 }

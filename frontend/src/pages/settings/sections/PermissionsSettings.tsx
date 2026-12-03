@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useState, type FormEvent } from 'react';
+import { useApiResource } from '../../../app/useApiResource';
 import { useAppAuth } from '../../../auth/AppAuth';
 import { createSystemRole, deleteSystemRole, fetchPermissionMatrix, savePermissionMatrix, type PermissionMatrix } from '../workspace.api';
 import SaveBar from './SaveBar';
@@ -27,29 +28,18 @@ export default function PermissionsSettings() {
   const { state, getAccessToken } = useAppAuth();
   const ownRoleId = state.status === 'authenticated' ? state.user.system_role_id : null;
   const canEdit = state.status === 'authenticated' && state.user.permissions.includes('permissions.manage');
-  const [matrix, setMatrix] = useState<PermissionMatrix | null>(null);
   const [draft, setDraft] = useState<Grants>({});
-  const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const { data: matrix, error: loadError, reload, setData: setMatrix } = useApiResource<PermissionMatrix>(async (signal) => {
+    const result = await fetchPermissionMatrix(getAccessToken, signal);
+    setDraft(grantsOf(result));
+    return result;
+  }, [], 'Permissions could not load.');
   const [newRoleName, setNewRoleName] = useState('');
   const [copyFromRoleId, setCopyFromRoleId] = useState('');
 
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchPermissionMatrix(getAccessToken, controller.signal)
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        setMatrix(result); setDraft(grantsOf(result)); setLoadError('');
-      })
-      .catch((cause: unknown) => {
-        if (!controller.signal.aborted) setLoadError(cause instanceof Error ? cause.message : 'Permissions could not load.');
-      });
-    return () => controller.abort();
-  }, [getAccessToken, attempt]);
-
-  if (loadError) return <LoadError message={loadError} onRetry={() => setAttempt((value) => value + 1)} />;
+  if (loadError) return <LoadError message={loadError} onRetry={reload} />;
   if (!matrix) return <LoadingState variant="page" label="Loading permissions" />;
 
   const saved = grantsOf(matrix);

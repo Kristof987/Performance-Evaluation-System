@@ -7,6 +7,7 @@ import { useAppAuth } from '../../../auth/AppAuth';
 import WrittenFeedbackList from './WrittenFeedbackList';
 import LoadError from '../../../components/feedback/LoadError';
 import LoadingState from '../../../components/feedback/LoadingState';
+import { useApiResource } from '../../../app/useApiResource';
 
 function EmployeeDistribution({ result, label }: { result: ReportQuestion; label: 'Peer' | 'Self' }) {
   const buckets = result.distribution ?? [];
@@ -41,9 +42,6 @@ function EmployeeQuestions({ campaignId, getAccessToken, employeeId, feedbackSta
   const hrFeedback = permissions.includes('reports.read') && permissions.includes('campaigns.manage');
   const leaderFeedback = !permissions.includes('reports.read') && permissions.includes('reports.read_team') && (feedbackStatus === 'review' || feedbackStatus === 'closed');
   const feedbackAuthorized = (hrFeedback || leaderFeedback) && !!feedbackStatus && !!getAccessToken;
-  const [reports, setReports] = useState<{ peer: ReportQuestions; self: ReportQuestions } | null>(null);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
   const [mode, setMode] = useState<'all' | 'peer' | 'self'>('all');
   const [search, setSearch] = useState('');
   const [openSections, setOpenSections] = useState<string[] | null>(null);
@@ -61,20 +59,14 @@ function EmployeeQuestions({ campaignId, getAccessToken, employeeId, feedbackSta
     return () => window.clearTimeout(timer);
   }, [focusSection]);
 
-  useEffect(() => {
-    if (!getAccessToken) return undefined;
-    const controller = new AbortController();
-    setReports(null);
-    setError('');
+  const { data: reports, error, reload } = useApiResource<{ peer: ReportQuestions; self: ReportQuestions }>(getAccessToken ? (signal) => {
     setOpenSections(null);
     setOpenQuestions([]);
-    Promise.all([
-      fetchReportQuestions(getAccessToken, campaignId, employeeId, 'peer', controller.signal),
-      fetchReportQuestions(getAccessToken, campaignId, employeeId, 'self', controller.signal),
-    ]).then(([peer, self]) => { if (!controller.signal.aborted) setReports({ peer, self }); })
-      .catch((cause) => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Question analytics could not be loaded.'); });
-    return () => controller.abort();
-  }, [campaignId, employeeId, getAccessToken, reload]);
+    return Promise.all([
+      fetchReportQuestions(getAccessToken, campaignId, employeeId, 'peer', signal),
+      fetchReportQuestions(getAccessToken, campaignId, employeeId, 'self', signal),
+    ]).then(([peer, self]) => ({ peer, self }));
+  } : null, [campaignId, employeeId], 'Question analytics could not be loaded.');
 
   const peer = new Map<string, ReportQuestion>(reports?.peer.questions.map((question): [string, ReportQuestion] => [question.key, question]) ?? []);
   const self = new Map<string, ReportQuestion>(reports?.self.questions.map((question): [string, ReportQuestion] => [question.key, question]) ?? []);
@@ -104,7 +96,7 @@ function EmployeeQuestions({ campaignId, getAccessToken, employeeId, feedbackSta
     <div className="reports-segmented reports-question-modes" role="group" aria-label="Evaluation type">
       {(['all', 'peer', 'self'] as const).map((value) => <button key={value} type="button" className={mode === value ? 'active' : ''} aria-pressed={mode === value} onClick={() => { setMode(value); setOpenSections(null); setOpenQuestions([]); }}>{value === 'all' ? 'All' : value === 'peer' ? 'Peer' : 'Self'}</button>)}
     </div>
-    {error ? <LoadError message={error} onRetry={() => setReload((value) => value + 1)} />
+    {error ? <LoadError message={error} onRetry={reload} />
       : !reports || reports.peer.evaluation_type !== 'peer' || reports.self.evaluation_type !== 'self' ? <LoadingState variant="section" label="Loading question analytics" />
         : issued.size === 0 ? <p className="reports-question-status">No {mode === 'all' ? '' : `${mode} `}questions were issued for this employee.</p>
           : <><div className="reports-question-filters"><label>Search questions<input className="form-control" type="search" value={search} placeholder="Search text, type, section or category" onChange={(event) => { setSearch(event.target.value); setOpenQuestions([]); setOpenSections((current) => current?.filter((id) => !id.startsWith('closed:')) ?? null); }} /></label></div>

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import { useApiResource } from '../../../app/useApiResource';
 import { Link } from 'react-router';
 import { fetchSectionQuestions } from '../api/reports.api';
 import type { SectionQuestion, SectionQuestionCell, SectionQuestions } from '../types/reports.types';
@@ -97,30 +98,13 @@ export default function SectionQuestionList({ theme, campaignId, sectionId, grou
   colorOf: (id: number) => string;
   getAccessToken: AccessTokenGetter | undefined;
 }) {
-  const [data, setData] = useState<SectionQuestions | null>(null);
-  const [error, setError] = useState('');
-  const [reloadKey, setReloadKey] = useState(0);
   const [order, setOrder] = useState<Order>('form');
   const [open, setOpen] = useState<string[]>([]);
-  const tokenRef = useRef(getAccessToken);
-  useEffect(() => { tokenRef.current = getAccessToken; });
-  const groupKey = `${dimension}:${groupIds.join(',')}`;
   const allLabel = allOverride ?? (dimension === 'roles' ? 'All roles' : 'All groups');
-  const hasToken = !!getAccessToken;
+  const { data: current, error, reload } = useApiResource<SectionQuestions>(getAccessToken ? (signal) =>
+    fetchSectionQuestions(getAccessToken, campaignId, sectionId, groupIds, signal, dimension) : null,
+  [campaignId, sectionId, dimension, groupIds], 'Section questions could not be loaded.');
 
-  useEffect(() => {
-    const token = tokenRef.current;
-    if (!token) return undefined;
-    const controller = new AbortController();
-    setError('');
-    const ids = groupKey.split(':')[1];
-    fetchSectionQuestions(token, campaignId, sectionId, ids ? ids.split(',').map(Number) : [], controller.signal, groupKey.startsWith('roles') ? 'roles' : 'groups')
-      .then((result) => { if (!controller.signal.aborted) setData(result); })
-      .catch((cause) => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Section questions could not be loaded.'); });
-    return () => controller.abort();
-  }, [campaignId, sectionId, groupKey, reloadKey, hasToken]);
-
-  const current = data && data.section.id === sectionId && data.campaign.id === campaignId && `${data.dimension ?? 'groups'}:${data.groups.map((group) => group.id).join(',')}` === groupKey ? data : null;
   const rated = current?.questions.filter((question) => question.category !== 'text') ?? [];
   const written = current?.questions.filter((question) => question.category === 'text') ?? [];
   const hasSelf = rated.some((question) => released(question.self) !== null);
@@ -129,7 +113,7 @@ export default function SectionQuestionList({ theme, campaignId, sectionId, grou
   return <ChartCard id="section-questions" className="reports-q-card" title={`Questions in ${current?.section.name ?? 'this section'}`}
     subtitle={`Peer average per question, 1–5 · click a question for its answers by ${dimension === 'roles' ? 'role' : 'group'}${hasSelf ? ' · ◆ = self rating' : ''}${current?.previous_campaign ? ` · | = ${current.previous_campaign.name}` : ''}`}
     actions={<span className="reports-card-actions">{rated.length > 1 && <label className="reports-q-order reports-no-print"><span>Order</span><select value={order} onChange={(event) => setOrder(event.target.value as Order)}>{ORDERS.filter((item) => item.value !== 'change' || current?.previous_campaign).map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>}</span>}>
-    {error ? <LoadError message={error} onRetry={() => setReloadKey((value) => value + 1)} />
+    {error ? <LoadError message={error} onRetry={reload} />
       : !current ? <LoadingState variant="section" label="Loading questions" />
       : <>
         {rated.length > 0 && <div className="reports-q-table" role="table" aria-label={`Questions in ${current.section.name}`}>

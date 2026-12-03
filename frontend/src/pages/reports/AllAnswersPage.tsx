@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useApiResource } from '../../app/useApiResource';
 import { ChevronDown, Search } from 'lucide-react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import type { AccessTokenGetter } from '../../auth/authenticated-api';
@@ -32,29 +33,19 @@ function peerSummary(employee: Pick<AnswersIndexEmployee, 'peer_assigned' | 'pee
 function AnswersContent({ campaignId, getAccessToken }: { campaignId: number; getAccessToken: AccessTokenGetter | undefined }) {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const [index, setIndex] = useState<AnswersIndex | null>(null);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
   const [query, setQuery] = useState('');
   const requested = Number(params.get('employee')) || null;
 
-  useEffect(() => {
-    const token = getAccessToken;
-    if (!token) return undefined;
-    const controller = new AbortController();
-    fetchAnswersIndex(token, campaignId, controller.signal)
-      .then((result) => { if (!controller.signal.aborted) { setIndex(result); setError(''); } })
-      .catch((cause) => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Answers could not be loaded.'); });
-    return () => controller.abort();
-  }, [campaignId, getAccessToken, reload]);
+  const { data: index, error, reload } = useApiResource<AnswersIndex>(getAccessToken ? (signal) => fetchAnswersIndex(getAccessToken, campaignId, signal) : null,
+    [campaignId], 'Answers could not be loaded.');
 
   const employees = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     return (index?.employees ?? []).filter((item) => item.employee_name.toLocaleLowerCase().includes(needle));
   }, [index, query]);
 
-  if (error) return <LoadError message={error} onRetry={() => { setError(''); setReload((value) => value + 1); }} />;
-  if (!index || index.campaign_id !== campaignId) return <LoadingState variant="page" label="Loading answers" />;
+  if (error) return <LoadError message={error} onRetry={reload} />;
+  if (!index) return <LoadingState variant="page" label="Loading answers" />;
   if (!index.employees.length) return <ReportsEmptyState title="No questionnaires yet." message="Employees appear here once questionnaires are issued for this campaign." />;
 
   // Without a choice in the URL, open the first employee with something to read, so the page never starts blank.
@@ -82,22 +73,12 @@ function AnswersContent({ campaignId, getAccessToken }: { campaignId: number; ge
 
 function EmployeeAnswersView({ campaignId, employeeId, getAccessToken }: { campaignId: number; employeeId: number; getAccessToken: AccessTokenGetter | undefined }) {
   const [params, setParams] = useSearchParams();
-  const [data, setData] = useState<EmployeeAnswers | null>(null);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
   const [open, setOpen] = useState<Set<number> | 'all'>('all');
   const kind: Kind = params.get('type') === 'self' ? 'self' : params.get('type') === 'peer' ? 'peer' : 'all';
   const section = params.get('section') ?? '';
 
-  useEffect(() => {
-    const token = getAccessToken;
-    if (!token) return undefined;
-    const controller = new AbortController();
-    fetchEmployeeAnswers(token, campaignId, employeeId, controller.signal)
-      .then((result) => { if (!controller.signal.aborted) { setData(result); setError(''); } })
-      .catch((cause) => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Submitted answers could not be loaded.'); });
-    return () => controller.abort();
-  }, [campaignId, employeeId, getAccessToken, reload]);
+  const { data, error, reload } = useApiResource<EmployeeAnswers>(getAccessToken ? (signal) => fetchEmployeeAnswers(getAccessToken, campaignId, employeeId, signal) : null,
+    [campaignId, employeeId], 'Submitted answers could not be loaded.');
 
   function change(key: string, value: string | null) {
     const next = new URLSearchParams(params);
@@ -105,8 +86,8 @@ function EmployeeAnswersView({ campaignId, employeeId, getAccessToken }: { campa
     setParams(next, { replace: true });
   }
 
-  if (error) return <LoadError message={error} onRetry={() => { setError(''); setReload((value) => value + 1); }} />;
-  if (!data || data.employee.id !== employeeId) return <LoadingState label="Loading answers" />;
+  if (error) return <LoadError message={error} onRetry={reload} />;
+  if (!data) return <LoadingState label="Loading answers" />;
 
   const sectionNames = [...new Set(data.questionnaires.flatMap((item) => item.sections.map((part) => part.section_name)))];
   const shown = data.questionnaires

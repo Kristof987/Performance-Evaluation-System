@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useApiResource } from '../../../app/useApiResource';
 import { useAppAuth } from '../../../auth/AppAuth';
 import { useDates, zoneLabel } from '../../../app/dates';
 import InlineMessage from '../../../components/feedback/InlineMessage';
@@ -15,23 +16,11 @@ export default function SecuritySettings() {
   const toast = useToast();
   const { state, getAccessToken, signOut } = useAppAuth();
   const dates = useDates();
-  const [security, setSecurity] = useState<SecurityData | null>(null);
+  const { data: security, error: loadError, reload } = useApiResource<SecurityData>(
+    (signal) => fetchSecuritySettings(getAccessToken, signal), [], 'Security could not load.');
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
-  const [retry, setRetry] = useState(0);
   const canManage = state.status === 'authenticated' && state.user.permissions.includes('settings.manage_self');
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchSecuritySettings(getAccessToken, controller.signal)
-      .then((data) => {
-        if (!controller.signal.aborted) { setSecurity(data); setError(''); }
-      })
-      .catch((cause: unknown) => {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Security could not load.');
-      });
-    return () => controller.abort();
-  }, [getAccessToken, retry]);
 
   async function sendPasswordReset() {
     if (pending) return;
@@ -52,9 +41,9 @@ export default function SecuritySettings() {
   return <section className="card settings-panel" aria-labelledby="security-settings-title">
     <div className="settings-panel-header"><h2 id="security-settings-title">Security</h2>
       <p>Manage your sign-in and account protection.</p></div>
-    {error && (security ? <InlineMessage tone="error" onDismiss={() => setError('')}>{error}</InlineMessage>
-      : <LoadError message={error} onRetry={() => setRetry((value) => value + 1)} />)}
-        {!security && !error && <LoadingState variant="section" label="Loading security settings" />}
+    {error && <InlineMessage tone="error" onDismiss={() => setError('')}>{error}</InlineMessage>}
+    {!security && (loadError ? <LoadError message={loadError} onRetry={reload} />
+      : <LoadingState variant="section" label="Loading security settings" />)}
     {security && <>
       <div className="settings-security-section"><h3>Sign-in method</h3>
         <p>Auth0 · {security.identity_provider}</p>

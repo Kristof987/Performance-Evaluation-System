@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useApiResource } from '../../../app/useApiResource';
 import { Link } from 'react-router';
 import { useAppAuth } from '../../../auth/AppAuth';
 import {
@@ -24,39 +25,28 @@ export default function AISettings() {
   const toast = useToast();
   const { state, getAccessToken } = useAppAuth();
   const canEditPermissions = state.status === 'authenticated' && state.user.permissions.includes('permissions.manage');
-  const [saved, setSaved] = useState<WorkspaceSettings | null>(null);
-  const [matrix, setMatrix] = useState<PermissionMatrix | null>(null);
   const [draft, setDraft] = useState<Draft>({ enabled: true, model: '' });
-  const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const { data, error: loadError, reload, setData } = useApiResource<[WorkspaceSettings, PermissionMatrix]>(async (signal) => {
+    const loaded = await Promise.all([fetchWorkspaceSettings(getAccessToken, signal), fetchPermissionMatrix(getAccessToken, signal)]);
+    setDraft(toDraft(loaded[0]));
+    return loaded;
+  }, [], 'AI settings could not load.');
+  const [saved, matrix] = data ?? [null, null];
 
-  useEffect(() => {
-    const controller = new AbortController();
-    Promise.all([fetchWorkspaceSettings(getAccessToken, controller.signal), fetchPermissionMatrix(getAccessToken, controller.signal)])
-      .then(([settings, permissions]) => {
-        if (controller.signal.aborted) return;
-        setSaved(settings); setMatrix(permissions); setDraft(toDraft(settings)); setLoadError('');
-      })
-      .catch((cause: unknown) => {
-        if (!controller.signal.aborted) setLoadError(cause instanceof Error ? cause.message : 'AI settings could not load.');
-      });
-    return () => controller.abort();
-  }, [getAccessToken, attempt]);
-
-  if (loadError) return <LoadError message={loadError} onRetry={() => setAttempt((value) => value + 1)} />;
+  if (loadError) return <LoadError message={loadError} onRetry={reload} />;
   if (!saved || !matrix) return <LoadingState variant="page" label="Loading AI settings" />;
 
   const modelValid = /^[A-Za-z0-9._:-]{0,100}$/.test(draft.model.trim());
   const dirty = draft.enabled !== saved.ai_enabled || draft.model.trim() !== (saved.ai_model ?? '');
 
   async function save() {
-    if (!saved || !modelValid) return;
+    if (!saved || !matrix || !modelValid) return;
     setSaving(true); setError('');
     try {
       const updated = await patchWorkspaceSettings(getAccessToken, { ai_enabled: draft.enabled, ai_model: draft.model.trim() });
-      setSaved(updated); setDraft(toDraft(updated)); toast.success('AI settings saved');
+      setData([updated, matrix]); setDraft(toDraft(updated)); toast.success('AI settings saved');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'AI settings could not be saved.');
     } finally {

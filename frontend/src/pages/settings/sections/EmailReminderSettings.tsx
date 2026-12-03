@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { useApiResource } from '../../../app/useApiResource';
 import { useAppAuth } from '../../../auth/AppAuth';
 import { fetchReminderDefaults, saveReminderDefaults, type ReminderDefaults } from '../workspace.api';
 import SaveBar from './SaveBar';
@@ -14,30 +15,17 @@ type Draft = { days: number[]; launch: boolean };
 export default function EmailReminderSettings() {
   const toast = useToast();
   const { getAccessToken } = useAppAuth();
-  const [saved, setSaved] = useState<ReminderDefaults | null>(null);
   const [draft, setDraft] = useState<Draft>({ days: [], launch: true });
   const [newDays, setNewDays] = useState('3');
-  const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const { data: saved, error: loadError, reload, setData: setSaved } = useApiResource<ReminderDefaults>(async (signal) => {
+    const result = await fetchReminderDefaults(getAccessToken, signal);
+    setDraft({ days: result.default_reminder_days, launch: result.default_launch_email });
+    return result;
+  }, [], 'Email reminder settings could not load.');
 
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchReminderDefaults(getAccessToken, controller.signal)
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        setSaved(result);
-        setDraft({ days: result.default_reminder_days, launch: result.default_launch_email });
-        setLoadError('');
-      })
-      .catch((cause: unknown) => {
-        if (!controller.signal.aborted) setLoadError(cause instanceof Error ? cause.message : 'Email reminder settings could not load.');
-      });
-    return () => controller.abort();
-  }, [getAccessToken, attempt]);
-
-  if (loadError) return <LoadError message={loadError} onRetry={() => setAttempt((value) => value + 1)} />;
+  if (loadError) return <LoadError message={loadError} onRetry={reload} />;
   if (!saved) return <LoadingState variant="page" label="Loading email reminder settings" />;
 
   const dirty = draft.launch !== saved.default_launch_email
@@ -49,7 +37,6 @@ export default function EmailReminderSettings() {
     event.preventDefault();
     if (!validNew || draft.days.includes(parsed) || draft.days.length >= 10) return;
     setDraft((current) => ({ ...current, days: [...current.days, parsed].sort((a, b) => b - a) }));
-   
   }
 
   async function save() {

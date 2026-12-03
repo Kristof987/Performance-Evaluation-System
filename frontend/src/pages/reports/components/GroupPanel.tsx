@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useApiResource } from '../../../app/useApiResource';
 import { Link } from 'react-router';
 import type { AccessTokenGetter } from '../../../auth/authenticated-api';
 import LoadError from '../../../components/feedback/LoadError';
@@ -19,21 +19,11 @@ function memberScore(member: Member) {
 /** One group in focus on the Overview: its figures, the group-level AI summary and its members. */
 export default function GroupPanel({ campaignId, group, campaignScore, campaignLabel = 'all groups', getAccessToken }: { campaignId: number; group: DashboardGroup; campaignScore: number | null; campaignLabel?: string; getAccessToken: AccessTokenGetter | undefined }) {
   const theme = useChartTheme();
-  const [detail, setDetail] = useState<GroupReportDetail | null>(null);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
-
-  useEffect(() => {
-    if (!getAccessToken) return undefined;
-    const controller = new AbortController();
-    fetchGroupReportDetail(getAccessToken, campaignId, group.id, controller.signal)
-      .then((result) => { if (!controller.signal.aborted) { setDetail(result); setError(''); } })
-      .catch((cause) => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Group members could not be loaded.'); });
-    return () => controller.abort();
-  }, [campaignId, group.id, getAccessToken, reload]);
+  const { data: detail, error, reload } = useApiResource<GroupReportDetail>(getAccessToken ? (signal) =>
+    fetchGroupReportDetail(getAccessToken, campaignId, group.id, signal) : null, [campaignId, group.id], 'Group members could not be loaded.');
 
   const score = group.overall.availability === 'available' ? group.overall.score : null;
-  const members = detail && detail.group.id === group.id ? detail.employees : null;
+  const members = detail?.employees ?? null;
 
   return <section className="reports-group-panel" aria-label={`${group.name} summary`}>
     <div className="reports-card reports-group-panel-summary">
@@ -51,7 +41,7 @@ export default function GroupPanel({ campaignId, group, campaignScore, campaignL
     {getAccessToken && <div className="reports-group-panel-ai"><EmployeeAIAnalysisPanel scope={{ type: 'group', campaignId, groupId: group.id }} getAccessToken={getAccessToken} /></div>}
 
     <ChartCard title="Members" subtitle="Peer rating across the whole campaign · hidden below the privacy threshold">
-      {error ? <LoadError message={error} onRetry={() => { setError(''); setReload((value) => value + 1); }} />
+      {error ? <LoadError message={error} onRetry={reload} />
         : !members ? <LoadingState variant="section" label="Loading members" />
         : members.length === 0 ? <p className="reports-chart-notice">This group has no members in the campaign.</p>
         : <div className="reports-group-members" role="table" aria-label={`${group.name} members`}>

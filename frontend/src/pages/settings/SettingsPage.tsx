@@ -1,5 +1,5 @@
 import { Navigate, useParams } from 'react-router';
-import { useEffect, useState } from 'react';
+import { useApiResource } from '../../app/useApiResource';
 import AppLayout from '../layout/AppLayout';
 import { useAppAuth } from '../../auth/AppAuth';
 import { ApiAccessError } from '../../auth/authenticated-api';
@@ -14,7 +14,7 @@ import AISettings from './sections/AISettings';
 import EmailReminderSettings from './sections/EmailReminderSettings';
 import PermissionsSettings from './sections/PermissionsSettings';
 import AuditLogSettings from './sections/AuditLogSettings';
-import { fetchAccountSettingsProfile, type AccountSettingsProfile } from './settings.api';
+import { fetchAccountSettingsProfile } from './settings.api';
 import { usePreferences } from './preferences-context';
 import './settings.css';
 import InlineMessage from '../../components/feedback/InlineMessage';
@@ -27,29 +27,11 @@ export default function SettingsPage() {
   const preferenceState = usePreferences();
   const userId = state.status === 'authenticated' ? state.user.id : null;
   const permissions = state.status === 'authenticated' ? state.user.permissions : [];
-  const [result, setResult] = useState<{
-    owner: number; profile: AccountSettingsProfile | null; error: string;
-  } | null>(null);
-  const profile = result?.owner === userId ? result.profile : null;
-  const error = result?.owner === userId ? result.error : '';
-
-  useEffect(() => {
-    if (userId === null) return;
-    const controller = new AbortController();
-    fetchAccountSettingsProfile(getAccessToken, controller.signal)
-      .then((profile) => {
-        if (!controller.signal.aborted) setResult({ owner: userId, profile, error: '' });
-      })
-      .catch((cause) => {
-        if (controller.signal.aborted) return;
-        const error = cause instanceof ApiAccessError
-          ? cause.status === 401 ? 'Your session expired. Sign in again to view Settings.'
-            : 'You do not have permission to view Settings.'
-          : cause instanceof Error ? cause.message : 'Settings could not be loaded.';
-        setResult({ owner: userId, profile: null, error });
-      });
-    return () => controller.abort();
-  }, [userId, getAccessToken]);
+  const loaded = useApiResource(userId === null ? null : (signal) => fetchAccountSettingsProfile(getAccessToken, signal), [userId], 'Settings could not be loaded.');
+  const profile = loaded.data;
+  const error = loaded.failure instanceof ApiAccessError
+    ? loaded.failure.status === 401 ? 'Your session expired. Sign in again to view Settings.' : 'You do not have permission to view Settings.'
+    : loaded.error;
 
   const sectionLabel = SETTINGS_GROUPS.flatMap((group) => group.items).find((item) => item.id === section)?.label;
   usePageTitle(sectionLabel, 'Settings');

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useApiResource } from '../../app/useApiResource';
 import { Link, useParams } from 'react-router';
 import AppLayout from '../layout/AppLayout';
 import { formatUserName } from '../layout/sidebar-user';
@@ -29,8 +30,6 @@ export default function CompletionStatus() {
   const { id } = useParams();
   const { getAccessToken, retryAuth0 } = useAppAuth();
   const campaignId = Number(id);
-  const [data, setData] = useState<CompletionStatusResponse | null>(null);
-  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [overdueOnly, setOverdueOnly] = useState(false);
@@ -38,17 +37,11 @@ export default function CompletionStatus() {
   const [order, setOrder] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(1);
 
-  useEffect(() => {
-    if (!Number.isSafeInteger(campaignId) || campaignId <= 0 || !getAccessToken) return;
-    const controller = new AbortController();
-    fetchCompletionStatus(getAccessToken, campaignId, { search, status, overdueOnly, sort, order, page, pageSize: PAGE_SIZE }, controller.signal)
-      .then((result) => { if (!controller.signal.aborted) { setData(result); setError(''); } })
-      .catch((cause) => {
-        if (cause instanceof ApiAccessError) retryAuth0();
-        if (!controller.signal.aborted) { setData(null); setError(cause instanceof Error ? cause.message : 'Completion status could not be loaded.'); }
-      });
-    return () => controller.abort();
-  }, [campaignId, getAccessToken, search, status, overdueOnly, sort, order, page]);
+  const valid = Number.isSafeInteger(campaignId) && campaignId > 0;
+  const { data, error } = useApiResource<CompletionStatusResponse>(valid && getAccessToken ? ((signal) =>
+    fetchCompletionStatus(getAccessToken, campaignId, { search, status, overdueOnly, sort, order, page, pageSize: PAGE_SIZE }, signal)
+      .catch((cause: unknown) => { if (cause instanceof ApiAccessError) retryAuth0(); throw cause; })) : null,
+  [campaignId, search, status, overdueOnly, sort, order, page], 'Completion status could not be loaded.', true);
 
   function updateSort(value: string) {
     setPage(1);

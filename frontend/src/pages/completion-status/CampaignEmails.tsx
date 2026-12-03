@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { useApiResource } from '../../app/useApiResource';
 import { useAppAuth } from '../../auth/AppAuth';
 import InlineMessage from '../../components/feedback/InlineMessage';
 import { useConfirm, useToast } from '../../components/feedback/feedback-context';
@@ -26,24 +27,18 @@ function ReminderDialog({ campaignId, onClose, onSent }: {
 }) {
   const dates = useDates();
   const { getAccessToken } = useAppAuth();
-  const [recipients, setRecipients] = useState<ReminderRecipient[] | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [search, setSearch] = useState('');
-  const [error, setError] = useState('');
+  const [sendError, setError] = useState('');
   const [sending, setSending] = useState(false);
+  const loaded = useApiResource<ReminderRecipient[]>(getAccessToken ? async () => {
+    const items = await fetchReminderRecipients(getAccessToken, campaignId);
+    setSelected(new Set(items.filter((item) => !item.recently_reminded).map((item) => item.employee_id)));
+    return items;
+  } : null, [campaignId], 'Recipients could not be loaded.');
+  const recipients = loaded.data;
+  const error = sendError || loaded.error;
 
-  useEffect(() => {
-    if (!getAccessToken) return;
-    let active = true;
-    fetchReminderRecipients(getAccessToken, campaignId)
-      .then((items) => {
-        if (!active) return;
-        setRecipients(items);
-        setSelected(new Set(items.filter((item) => !item.recently_reminded).map((item) => item.employee_id)));
-      })
-      .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : 'Recipients could not be loaded.'); });
-    return () => { active = false; };
-  }, [campaignId, getAccessToken]);
 
   function choose(audience: Audience) {
     if (!recipients) return;
@@ -125,22 +120,16 @@ export default function CampaignEmails({ campaignId, isActive, hasEndDate }: { c
   const dates = useDates();
   const { state, getAccessToken } = useAppAuth();
   const canManage = state.status === 'authenticated' && state.user.permissions.includes('campaigns.manage');
-  const [data, setData] = useState<CampaignEmailOverview | null>(null);
   const [days, setDays] = useState('3');
   const [busy, setBusy] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [error, setError] = useState('');
+  const [actionError, setError] = useState('');
+  const loaded = useApiResource<CampaignEmailOverview>(getAccessToken ? (signal) => fetchCampaignEmails(getAccessToken, campaignId, signal) : null,
+    [campaignId], 'Campaign emails could not be loaded.');
+  const { data, setData } = loaded;
+  const error = actionError || loaded.error;
   const confirm = useConfirm();
   const toast = useToast();
-
-  useEffect(() => {
-    if (!getAccessToken) return;
-    const controller = new AbortController();
-    fetchCampaignEmails(getAccessToken, campaignId, controller.signal)
-      .then((result) => { if (!controller.signal.aborted) setData(result); })
-      .catch((cause) => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Campaign emails could not be loaded.'); });
-    return () => controller.abort();
-  }, [campaignId, getAccessToken]);
 
   async function run(action: () => Promise<CampaignEmailOverview>, success: string) {
     if (!getAccessToken || busy) return;
@@ -162,11 +151,11 @@ export default function CampaignEmails({ campaignId, isActive, hasEndDate }: { c
     void run(() => addCampaignReminder(getAccessToken, campaignId, value), `Reminder added: ${reminderDayLabel(value).toLowerCase()}`);
   }
 
-  async function afterSend(text: string, failed: boolean) {
+  function afterSend(text: string, failed: boolean) {
     setDialogOpen(false);
     if (failed) toast.warning(`${text}. Check the email settings, then try again for those people.`);
     else toast.success(text);
-    if (getAccessToken) setData(await fetchCampaignEmails(getAccessToken, campaignId).catch(() => data));
+    loaded.reload();
   }
 
   const sendBlocked = !data || !isActive || !data.email_configured || data.open_recipients === 0;
@@ -228,6 +217,6 @@ export default function CampaignEmails({ campaignId, isActive, hasEndDate }: { c
     </div>}
     {data && data.failed_count > 0 && <InlineMessage tone="warning">{data.failed_count} {data.failed_count === 1 ? 'email' : 'emails'} couldn’t be delivered.</InlineMessage>}
     {data?.manual_last_sent_at && <p className="completion-emails-muted">Last manual reminder: {dates.day(data.manual_last_sent_at)}</p>}
-    {dialogOpen && <ReminderDialog campaignId={campaignId} onClose={() => setDialogOpen(false)} onSent={(text, failed) => void afterSend(text, failed)} />}
+    {dialogOpen && <ReminderDialog campaignId={campaignId} onClose={() => setDialogOpen(false)} onSent={afterSend} />}
   </section>;
 }

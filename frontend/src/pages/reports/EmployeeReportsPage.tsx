@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useApiResource } from '../../app/useApiResource';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { fetchEmployeeReportDetail, fetchEmployeeReportsOverview } from './api/reports.api';
 import EmployeeReportDetailView from './EmployeeReportDetailView';
@@ -61,9 +62,6 @@ function sortValue(employee: EmployeeReportRow, sort: EmployeeSort) {
 }
 
 function EmployeeReportsContent({ selectedCampaignId, validCampaignId, getAccessToken, loadingCampaigns, campaignsError, campaigns, retryCampaigns }: { selectedCampaignId: number; validCampaignId: boolean; getAccessToken: AccessTokenGetter | undefined; loadingCampaigns: boolean; campaignsError: string; campaigns: Array<{ id: number }>; retryCampaigns: () => void }) {
-  const [data, setData] = useState<EmployeeReportsOverview | null>(null);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
   const [query, setQuery] = useState('');
   const [role, setRole] = useState('all');
   // The dashboard links here with ?groups=…&section=…, to see who is behind a group or section score.
@@ -75,21 +73,12 @@ function EmployeeReportsContent({ selectedCampaignId, validCampaignId, getAccess
   const theme = useChartTheme();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    if (!validCampaignId || !getAccessToken) return undefined;
-    const controller = new AbortController();
-    setData(null);
-    setError('');
-    fetchEmployeeReportsOverview(getAccessToken, selectedCampaignId, controller.signal)
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        setData(result);
-        setGroupIds((ids) => ids.filter((id) => result.groups.some((group) => group.id === id)));
-        setSort((value) => value.startsWith('section:') && !result.sections.some((section) => `section:${section.id}` === value) ? 'name' : value);
-      })
-      .catch((cause) => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Employee reports could not be loaded.'); });
-    return () => controller.abort();
-  }, [getAccessToken, reload, selectedCampaignId, validCampaignId]);
+  const { data, error, reload } = useApiResource<EmployeeReportsOverview>(validCampaignId && getAccessToken ? async (signal) => {
+    const result = await fetchEmployeeReportsOverview(getAccessToken, selectedCampaignId, signal);
+    setGroupIds((ids) => ids.filter((id) => result.groups.some((group) => group.id === id)));
+    setSort((value) => value.startsWith('section:') && !result.sections.some((section) => `section:${section.id}` === value) ? 'name' : value);
+    return result;
+  } : null, [selectedCampaignId], 'Employee reports could not be loaded.');
 
   const roleOptions = useMemo(() => Array.from(new Set((data?.employees ?? []).map((employee) => employee.company_role))).sort(), [data]);
   const colorOf = useMemo(() => {
@@ -110,7 +99,7 @@ function EmployeeReportsContent({ selectedCampaignId, validCampaignId, getAccess
   if (loadingCampaigns) return <LoadingState variant="page" label="Loading campaigns" />;
   if (campaignsError) return <LoadError message={campaignsError} onRetry={retryCampaigns} />;
   if (!campaigns.some((campaign) => campaign.id === selectedCampaignId)) return <ReportsEmptyState title="Campaign unavailable." message="The selected campaign was deleted or is not accessible." />;
-  if (data === null || data.campaign.id !== selectedCampaignId) return <LoadingOrError error={error} retry={() => setReload((value) => value + 1)} />;
+  if (!data) return <LoadingOrError error={error} retry={reload} />;
 
   const scatter: ScatterPoint[] = employees.flatMap((employee) => {
     const peer = peerScore(employee);
@@ -172,26 +161,11 @@ export function EmployeeReportDetailPage() {
 
 function EmployeeReportDetailContent({ campaignId, employeeId, getAccessToken }: { campaignId: number; employeeId: number; getAccessToken: AccessTokenGetter | undefined }) {
   const navigate = useNavigate();
-  const accessTokenRef = useRef(getAccessToken);
-  accessTokenRef.current = getAccessToken;
-  const [data, setData] = useState<EmployeeReportDetail | null>(null);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
-  usePageTitle(data?.employee.id === employeeId ? data.employee.name : null, 'Employees', 'Reports');
+  const { data, error, reload } = useApiResource<EmployeeReportDetail>(getAccessToken ? (signal) => fetchEmployeeReportDetail(getAccessToken, campaignId, employeeId, signal) : null,
+    [campaignId, employeeId], 'Employee report could not be loaded.');
+  usePageTitle(data ? data.employee.name : null, 'Employees', 'Reports');
 
-  useEffect(() => {
-    const tokenGetter = accessTokenRef.current;
-    if (!tokenGetter) return undefined;
-    const controller = new AbortController();
-    setData(null);
-    setError('');
-    fetchEmployeeReportDetail(tokenGetter, campaignId, employeeId, controller.signal)
-      .then((result) => { if (!controller.signal.aborted) setData(result); })
-      .catch((cause) => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Employee report could not be loaded.'); });
-    return () => controller.abort();
-  }, [campaignId, employeeId, !!getAccessToken, reload]);
-
-  if (data === null || data.campaign.id !== campaignId || data.employee.id !== employeeId) return <LoadingOrError error={error} retry={() => setReload((value) => value + 1)} />;
+  if (!data) return <LoadingOrError error={error} retry={reload} />;
   if (!getAccessToken) return <LoadingState variant="page" label="Checking your account" />;
   return <EmployeeReportDetailView data={data} getAccessToken={getAccessToken} onBack={() => navigate(`/reports/campaigns/${campaignId}/employees`)} />;
 }

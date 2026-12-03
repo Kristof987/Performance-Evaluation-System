@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
+import { useApiResource } from '../../app/useApiResource';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { fetchCampaignDashboard, fetchCampaignRatingDistribution } from './api/reports.api';
 import ReportsEmptyState from './components/ReportsEmptyState';
@@ -44,41 +45,25 @@ function OverviewContent({ selectedCampaignId, validCampaignId, getAccessToken, 
   campaignsError: string;
   retryCampaigns: () => void;
 }) {
-  const [data, setData] = useState<CampaignDashboard | null>(null);
-  const [distribution, setDistribution] = useState<CampaignRatingDistribution | null>(null);
-  const [distributionFailed, setDistributionFailed] = useState(false);
-  const [error, setError] = useState('');
-  const [reloadKey, setReloadKey] = useState(0);
   const selectedCampaign = campaigns.find((campaign) => campaign.id === selectedCampaignId);
-  const tokenRef = useRef(getAccessToken);
-  tokenRef.current = getAccessToken;
-
-  useEffect(() => {
-    const token = tokenRef.current;
-    if (!validCampaignId || !token) return undefined;
-    const controller = new AbortController();
-    setData(null);
-    setDistribution(null);
-    setDistributionFailed(false);
-    setError('');
-    fetchCampaignDashboard(token, selectedCampaignId, controller.signal)
-      .then((result) => { if (!controller.signal.aborted) setData(result); })
-      .catch((cause) => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Campaign report could not be loaded.'); });
-    fetchCampaignRatingDistribution(token, selectedCampaignId, controller.signal)
-      .then((result) => { if (!controller.signal.aborted) setDistribution(result); })
-      .catch(() => { if (!controller.signal.aborted) setDistributionFailed(true); });
-    return () => controller.abort();
-  }, [!!getAccessToken, reloadKey, selectedCampaignId, validCampaignId]);
+  const enabled = validCampaignId && !!getAccessToken;
+  const dashboard = useApiResource<CampaignDashboard>(enabled ? (signal) => fetchCampaignDashboard(getAccessToken, selectedCampaignId, signal) : null,
+    [selectedCampaignId], 'Campaign report could not be loaded.');
+  const ratings = useApiResource<CampaignRatingDistribution>(enabled ? (signal) => fetchCampaignRatingDistribution(getAccessToken, selectedCampaignId, signal) : null,
+    [selectedCampaignId]);
+  const { data, error } = dashboard;
+  const distribution = ratings.data;
+  const reload = () => { dashboard.reload(); ratings.reload(); };
 
   if (!validCampaignId) return <ReportsEmptyState title="Campaign not found." message="Choose a valid campaign from the selector." />;
   if (loadingCampaigns) return <LoadingState variant="page" label="Loading campaigns" />;
   if (campaignsError) return <LoadError message={campaignsError} onRetry={retryCampaigns} />;
   if (!selectedCampaign) return <ReportsEmptyState title="Campaign unavailable." message="The selected campaign was deleted or is not accessible." />;
-  if (error) return <LoadError message={error} onRetry={() => setReloadKey((value) => value + 1)} />;
-  if (data === null || data.campaign.id !== selectedCampaignId) return <LoadingState variant="page" label="Loading campaign report" />;
+  if (error) return <LoadError message={error} onRetry={reload} />;
+  if (!data) return <LoadingState variant="page" label="Loading campaign report" />;
 
   return <div className="reports-overview reports-overview-dashboard">
-    <Dashboard getAccessToken={getAccessToken} data={data} distribution={distribution?.campaign ? distribution : null} distributionFailed={distributionFailed} onRetry={() => setReloadKey((value) => value + 1)} />
+    <Dashboard getAccessToken={getAccessToken} data={data} distribution={distribution?.campaign ? distribution : null} distributionFailed={!!ratings.error} onRetry={reload} />
   </div>;
 }
 
