@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from 'react-dom';
 import { AlertCircle, AlertTriangle, CheckCircle2, HelpCircle, Trash2, X } from 'lucide-react';
 import { FeedbackContext, type ConfirmOptions, type FeedbackApi, type ToastTone } from './feedback-context';
+import { useDialog } from '../useDialog';
 import './feedback.css';
 
 /*
@@ -18,29 +19,14 @@ interface Toast { id: number; tone: ToastTone; message: string }
 interface PendingConfirm { options: ConfirmOptions; resolve: (ok: boolean) => void }
 
 function ConfirmDialog({ options, onClose }: { options: ConfirmOptions; onClose: (ok: boolean) => void }) {
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  const confirmRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const danger = options.tone === 'danger';
-
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    cancelRef.current?.focus();
-    // Capture phase, so drawers and modals underneath don't react to these keys.
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(false); }
-      if (event.key === 'Tab') {
-        event.preventDefault(); event.stopPropagation();
-        (document.activeElement === cancelRef.current ? confirmRef : cancelRef).current?.focus();
-      }
-    };
-    document.addEventListener('keydown', onKey, true);
-    return () => { document.removeEventListener('keydown', onKey, true); previous?.focus?.(); };
-  }, [onClose]);
+  useDialog(dialogRef, () => onClose(false));
 
   const Icon = danger ? Trash2 : HelpCircle;
   return createPortal(
     <div className="confirm-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(false); }}>
-      <div className={`confirm-dialog${danger ? ' confirm-dialog-danger' : ''}`} role="alertdialog" aria-modal="true" aria-labelledby="confirm-dialog-title" aria-describedby={options.message ? 'confirm-dialog-message' : undefined}>
+      <div ref={dialogRef} className={`confirm-dialog${danger ? ' confirm-dialog-danger' : ''}`} role="alertdialog" aria-modal="true" aria-labelledby="confirm-dialog-title" aria-describedby={options.message ? 'confirm-dialog-message' : undefined}>
         <div className="confirm-dialog-head">
           <span className="confirm-dialog-icon"><Icon size={18} aria-hidden="true" /></span>
           <div>
@@ -49,8 +35,8 @@ function ConfirmDialog({ options, onClose }: { options: ConfirmOptions; onClose:
           </div>
         </div>
         <div className="confirm-dialog-actions">
-          <button ref={cancelRef} type="button" className="btn btn-secondary" onClick={() => onClose(false)}>{options.cancelLabel ?? 'Cancel'}</button>
-          <button ref={confirmRef} type="button" className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} onClick={() => onClose(true)}>{options.confirmLabel}</button>
+          <button type="button" className="btn btn-secondary" onClick={() => onClose(false)}>{options.cancelLabel ?? 'Cancel'}</button>
+          <button type="button" className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} onClick={() => onClose(true)}>{options.confirmLabel}</button>
         </div>
       </div>
     </div>,

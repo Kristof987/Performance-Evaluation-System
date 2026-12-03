@@ -18,6 +18,8 @@ import { createPortal } from 'react-dom';
 import { parsePositiveInt, parseText, useUrlState } from '../../app/useUrlState';
 import Avatar from '../../components/Avatar';
 import InlineMessage from '../../components/feedback/InlineMessage';
+import Modal from '../../components/Modal';
+import { useDialog } from '../../components/useDialog';
 import { useConfirm, useToast } from '../../components/feedback/feedback-context';
 import {
   addGroupMember,
@@ -241,58 +243,7 @@ function DetailDrawer({
   children: ReactNode;
 }) {
   const drawerRef = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
-  useEffect(() => {
-    if (!isOpen) return undefined;
-
-    previousFocusRef.current = document.activeElement as HTMLElement | null;
-    const drawer = drawerRef.current;
-    const focusableSelector =
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
-    const focusable = drawer
-      ? Array.from(drawer.querySelectorAll<HTMLElement>(focusableSelector)).filter(
-          (element) => !element.hasAttribute('disabled'),
-        )
-      : [];
-    focusable[0]?.focus();
-
-    function handleKeyDown(event: globalThis.KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onCloseRef.current();
-        return;
-      }
-
-      if (event.key !== 'Tab' || drawer === null) return;
-      const currentFocusable = Array.from(
-        drawer.querySelectorAll<HTMLElement>(focusableSelector),
-      ).filter((element) => !element.hasAttribute('disabled'));
-      if (currentFocusable.length === 0) return;
-      const first = currentFocusable[0];
-      const last = currentFocusable[currentFocusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-
-    document.addEventListener('keydown', handleKeyDown);
-    document.body.classList.add('people-drawer-lock');
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.classList.remove('people-drawer-lock');
-      previousFocusRef.current?.focus();
-    };
-  }, [isOpen]);
+  useDialog(drawerRef, onClose, isOpen);
 
   if (!isOpen) return null;
 
@@ -2121,380 +2072,303 @@ export default function People() {
         )}
       </DetailDrawer>
 
-      {isCompanyRolesOpen && (
-        <div className="modal-backdrop open" role="presentation"
-          onClick={(event) => { if (event.target === event.currentTarget) setIsCompanyRolesOpen(false); }}>
-          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="companyRolesTitle">
-            <div className="modal-head">
-              <div>
-                <h2 id="companyRolesTitle">Company roles</h2>
-                <p>A role in use by employees cannot be removed. Roles that past campaigns refer to are archived, so their reports keep the name.</p>
-              </div>
-              <button className="close" type="button" onClick={() => setIsCompanyRolesOpen(false)} aria-label="Close company roles">×</button>
-            </div>
-            <div className="modal-body">
-              {companyRoleMessage !== '' && <InlineMessage tone="error" className="people-inline-message">{companyRoleMessage}</InlineMessage>}
-              {companyRoleUsage === null && companyRoleMessage === '' && <LoadingState variant="section" label="Loading company roles" />}
-              {companyRoleUsage !== null && companyRoleUsage.filter((role) => !role.archived).length === 0 && <p className="people-empty-inline">No company roles yet.</p>}
-              {companyRoleUsage !== null && <ul className="people-role-list">
-                {companyRoleUsage.filter((role) => !role.archived).map((role) => (
-                  <li key={role.id}>
-                    <div>
-                      <strong>{role.name}</strong>
-                      <span>{role.employee_count} {role.employee_count === 1 ? 'employee' : 'employees'}{role.used_in_campaigns ? ' · used in campaigns' : ''}</span>
-                    </div>
-                    <button className="btn btn-secondary people-button danger-action" type="button"
-                      disabled={role.employee_count > 0 || removingCompanyRoleId !== null}
-                      title={role.employee_count > 0 ? 'Move its employees to another role first.' : undefined}
-                      onClick={() => void handleRemoveCompanyRole(role)}>
-                      {removingCompanyRoleId === role.id ? <Pending label="Removing" /> : role.used_in_campaigns ? 'Archive' : 'Delete'}
-                    </button>
-                  </li>
-                ))}
-              </ul>}
-            </div>
-          </div>
-        </div>
-      )}
-
-      <div
-        className={`modal-backdrop${isEmployeeModalOpen ? ' open' : ''}`}
-        id="employeeModal"
-        aria-hidden={!isEmployeeModalOpen}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) closeEmployeeModal();
-        }}
-      >
-        <div
-          className="modal"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="employeeModalTitle"
-        >
-          <div className="modal-head">
-            <div>
-              <h2 id="employeeModalTitle">
-                {editingEmployeeId === null ? 'Add employee' : 'Edit employee'}
-              </h2>
-              <p>
-                {editingEmployeeId === null
-                  ? 'Add one employee manually or upload multiple employees from Excel.'
-                  : 'Update employee details and group memberships.'}
-              </p>
-            </div>
-            <button
-              className="close"
-              id="closeEmployeeModal"
-              onClick={closeEmployeeModal}
-              type="button"
-              disabled={isSavingEmployee}
-            >
-              ×
-            </button>
-          </div>
-          <div className="modal-body">
-            {editingEmployeeId === null && (
-              <div className="add-tabs">
-                <button
-                  className={`add-tab${employeeTab === 'manualPanel' ? ' active' : ''}`}
-                  type="button"
-                  onClick={() => setEmployeeTab('manualPanel')}
-                >
-                  Manual entry
+      {isCompanyRolesOpen && <Modal id="company-roles" title="Company roles" closeLabel="Close company roles" onClose={() => setIsCompanyRolesOpen(false)}
+        description="A role in use by employees cannot be removed. Roles that past campaigns refer to are archived, so their reports keep the name.">
+        <div className="modal-body">
+          {companyRoleMessage !== '' && <InlineMessage tone="error" className="people-inline-message">{companyRoleMessage}</InlineMessage>}
+          {companyRoleUsage === null && companyRoleMessage === '' && <LoadingState variant="section" label="Loading company roles" />}
+          {companyRoleUsage !== null && companyRoleUsage.filter((role) => !role.archived).length === 0 && <p className="people-empty-inline">No company roles yet.</p>}
+          {companyRoleUsage !== null && <ul className="people-role-list">
+            {companyRoleUsage.filter((role) => !role.archived).map((role) => (
+              <li key={role.id}>
+                <div>
+                  <strong>{role.name}</strong>
+                  <span>{role.employee_count} {role.employee_count === 1 ? 'employee' : 'employees'}{role.used_in_campaigns ? ' · used in campaigns' : ''}</span>
+                </div>
+                <button className="btn btn-secondary people-button danger-action" type="button"
+                  disabled={role.employee_count > 0 || removingCompanyRoleId !== null}
+                  title={role.employee_count > 0 ? 'Move its employees to another role first.' : undefined}
+                  onClick={() => void handleRemoveCompanyRole(role)}>
+                  {removingCompanyRoleId === role.id ? <Pending label="Removing" /> : role.used_in_campaigns ? 'Archive' : 'Delete'}
                 </button>
-                {canImportEmployees && <button
-                  className={`add-tab${employeeTab === 'excelPanel' ? ' active' : ''}`}
-                  type="button"
-                  onClick={() => setEmployeeTab('excelPanel')}
-                >
-                  Excel upload
-                </button>}
+              </li>
+            ))}
+          </ul>}
+        </div>
+      </Modal>}
+
+      {isEmployeeModalOpen && <Modal id="employee-modal" busy={isSavingEmployee || isImportingEmployees} onClose={closeEmployeeModal}
+        title={editingEmployeeId === null ? 'Add employee' : 'Edit employee'}
+        description={editingEmployeeId === null ? 'Add one employee manually or upload multiple employees from Excel.' : 'Update employee details and group memberships.'}>
+        <div className="modal-body">
+          {editingEmployeeId === null && (
+            <div className="add-tabs">
+              <button
+                className={`add-tab${employeeTab === 'manualPanel' ? ' active' : ''}`}
+                type="button"
+                onClick={() => setEmployeeTab('manualPanel')}
+              >
+                Manual entry
+              </button>
+              {canImportEmployees && <button
+                className={`add-tab${employeeTab === 'excelPanel' ? ' active' : ''}`}
+                type="button"
+                onClick={() => setEmployeeTab('excelPanel')}
+              >
+                Excel upload
+              </button>}
+            </div>
+          )}
+          <div
+            className={`panel${employeeTab === 'manualPanel' || editingEmployeeId !== null ? ' active' : ''}`}
+            id="manualPanel"
+          >
+            <form onSubmit={handleCreateEmployee}>
+            <div className="form-grid">
+              <div className="form-field field">
+                <label className="form-label">Full name <span aria-hidden="true">*</span></label>
+                <input
+                  className="form-control"
+                  placeholder="e.g. Anna Molnár"
+                  value={employeeForm.name}
+                  onChange={(event) =>
+                    updateEmployeeForm('name', event.target.value)
+                  }
+                  aria-invalid={employeeFormErrors.name ? true : undefined}
+                />
+                <FieldError message={employeeFormErrors.name} />
               </div>
+              <div className="form-field field">
+                <label className="form-label" htmlFor="employeeRoleSelect">Role <span aria-hidden="true">*</span></label>
+                {companyRoles.length > 0 && (
+                  <select
+                    className="form-control"
+                    id="employeeRoleSelect"
+                    value={isNewCompanyRole ? NEW_ROLE : employeeForm.role}
+                    onChange={(event) => {
+                      const creating = event.target.value === NEW_ROLE;
+                      setIsNewCompanyRole(creating);
+                      updateEmployeeForm('role', creating ? '' : event.target.value);
+                    }}
+                    aria-invalid={employeeFormErrors.role && !isNewCompanyRole ? true : undefined}
+                  >
+                    <option value="" disabled>Choose a role…</option>
+                    {employeeForm.role !== '' && !isNewCompanyRole
+                      && !companyRoles.some((role) => role.name === employeeForm.role)
+                      && <option value={employeeForm.role}>{employeeForm.role}</option>}
+                    {companyRoles.map((role) => <option key={role.id} value={role.name}>{role.name}</option>)}
+                    <option value={NEW_ROLE}>+ New role…</option>
+                  </select>
+                )}
+                {(isNewCompanyRole || companyRoles.length === 0) && (
+                  <input
+                    className="form-control people-new-role-input"
+                    id={companyRoles.length === 0 ? 'employeeRoleSelect' : undefined}
+                    placeholder="e.g. Engineering Manager"
+                    aria-label="New role name"
+                    autoFocus={isNewCompanyRole}
+                    value={employeeForm.role}
+                    onChange={(event) =>
+                      updateEmployeeForm('role', event.target.value)
+                    }
+                    aria-invalid={employeeFormErrors.role ? true : undefined}
+                  />
+                )}
+                <FieldError message={employeeFormErrors.role} />
+              </div>
+              <div className="form-field field full">
+                <label className="form-label">Email address <span aria-hidden="true">*</span></label>
+                <input
+                  className="form-control"
+                  type="email"
+                  placeholder="anna.molnar@company.com"
+                  value={employeeForm.email}
+                  disabled={editingEmployeeLinked}
+                  aria-describedby={editingEmployeeLinked ? 'employee-email-locked' : undefined}
+                  onChange={(event) =>
+                    updateEmployeeForm('email', event.target.value)
+                  }
+                  aria-invalid={employeeFormErrors.email ? true : undefined}
+                />
+                {editingEmployeeLinked && <small id="employee-email-locked" className="people-field-note">
+                  The email cannot be changed after the sign-in account is created.</small>}
+                <FieldError message={employeeFormErrors.email} />
+              </div>
+              <div className="form-field field full">
+                <label className="form-label">Groups</label>
+                <GroupMultiSelect
+                  groups={groups}
+                  selectedGroupIds={employeeForm.groupIds}
+                  onChange={updateEmployeeGroups}
+                />
+              </div>
+            </div>
+            {employeeFormMessage !== '' && (
+              <InlineMessage tone="error">{employeeFormMessage}</InlineMessage>
             )}
-            <div
-              className={`panel${employeeTab === 'manualPanel' || editingEmployeeId !== null ? ' active' : ''}`}
-              id="manualPanel"
+            <div className="modal-actions">
+              <button
+                className="btn btn-secondary people-button"
+                type="button"
+                id="cancelManual"
+                onClick={closeEmployeeModal}
+                disabled={isSavingEmployee}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn btn-primary people-button"
+                type="submit"
+                disabled={isSavingEmployee}
+              >
+                {isSavingEmployee
+                  ? <Pending label="Saving" />
+                  : editingEmployeeId === null
+                    ? 'Save employee'
+                    : 'Update employee'}
+              </button>
+            </div>
+            </form>
+          </div>
+          {editingEmployeeId === null && canImportEmployees && <div
+            className={`panel${employeeTab === 'excelPanel' ? ' active' : ''}`}
+            id="excelPanel"
+          >
+            <ImportPanel
+              title="Upload Excel file"
+              description={`Use the .xlsx template: name, email, company role and system role, one employee per row. ${canAssignRoles ? 'Leave the system role empty to add people as Employee.' : 'Leave the system role empty: people are added as Employee, and only users allowed to assign roles can choose another one.'} Its Instructions sheet explains each column. Up to 1000 rows, 2 MB.`}
+              file={employeeImportFile}
+              message={employeeImportMessage}
+              errors={employeeImportErrors}
+              templateUrl={employeeTemplateUrl}
+              templateName="upload_employee_empty_template.xlsx"
+              uploadLabel="Upload employees"
+              uploadingLabel="Uploading..."
+              isUploading={isImportingEmployees}
+              onFileChange={(file) => {
+                setEmployeeImportFile(file);
+                setEmployeeImportMessage('');
+                setEmployeeImportErrors([]);
+              }}
+              onUpload={handleImportEmployees}
+            />
+          </div>}
+        </div>
+      </Modal>}
+
+      {isGroupsModalOpen && <Modal id="group-modal" className="group-modal" busy={isSavingGroup || isImportingGroups} onClose={closeGroupModal}
+        title={editingGroupId === null ? 'Add group' : 'Edit group'}
+        description={editingGroupId === null ? 'Create a new group in your organization.' : 'Update group name and description.'}>
+        <div className="modal-body">
+          {editingGroupId === null && <div className="add-tabs">
+            <button
+              className={`add-tab${groupTab === 'groupManualPanel' ? ' active' : ''}`}
+              type="button"
+              onClick={() => setGroupTab('groupManualPanel')}
             >
-              <form onSubmit={handleCreateEmployee}>
-              <div className="form-grid">
-                <div className="form-field field">
-                  <label className="form-label">Full name <span aria-hidden="true">*</span></label>
+              Manual entry
+            </button>
+            <button
+              className={`add-tab${groupTab === 'groupExcelPanel' ? ' active' : ''}`}
+              type="button"
+              onClick={() => setGroupTab('groupExcelPanel')}
+            >
+              Excel import
+            </button>
+          </div>}
+          <div
+            className={`panel${groupTab === 'groupManualPanel' || editingGroupId !== null ? ' active' : ''}`}
+            id="groupManualPanel"
+          >
+            <form onSubmit={handleSaveGroup}>
+              <div className="form-grid group-form-grid">
+                <div className="form-field field full">
+                  <label className="form-label">Group name <span aria-hidden="true">*</span></label>
                   <input
                     className="form-control"
-                    placeholder="e.g. Anna Molnár"
-                    value={employeeForm.name}
+                    id="groupNameInput"
+                    placeholder="e.g. Engineering"
+                    value={groupForm.name}
                     onChange={(event) =>
-                      updateEmployeeForm('name', event.target.value)
+                      updateGroupForm('name', event.target.value)
                     }
-                    aria-invalid={employeeFormErrors.name ? true : undefined}
                   />
-                  <FieldError message={employeeFormErrors.name} />
-                </div>
-                <div className="form-field field">
-                  <label className="form-label" htmlFor="employeeRoleSelect">Role <span aria-hidden="true">*</span></label>
-                  {companyRoles.length > 0 && (
-                    <select
-                      className="form-control"
-                      id="employeeRoleSelect"
-                      value={isNewCompanyRole ? NEW_ROLE : employeeForm.role}
-                      onChange={(event) => {
-                        const creating = event.target.value === NEW_ROLE;
-                        setIsNewCompanyRole(creating);
-                        updateEmployeeForm('role', creating ? '' : event.target.value);
-                      }}
-                      aria-invalid={employeeFormErrors.role && !isNewCompanyRole ? true : undefined}
-                    >
-                      <option value="" disabled>Choose a role…</option>
-                      {employeeForm.role !== '' && !isNewCompanyRole
-                        && !companyRoles.some((role) => role.name === employeeForm.role)
-                        && <option value={employeeForm.role}>{employeeForm.role}</option>}
-                      {companyRoles.map((role) => <option key={role.id} value={role.name}>{role.name}</option>)}
-                      <option value={NEW_ROLE}>+ New role…</option>
-                    </select>
-                  )}
-                  {(isNewCompanyRole || companyRoles.length === 0) && (
-                    <input
-                      className="form-control people-new-role-input"
-                      id={companyRoles.length === 0 ? 'employeeRoleSelect' : undefined}
-                      placeholder="e.g. Engineering Manager"
-                      aria-label="New role name"
-                      autoFocus={isNewCompanyRole}
-                      value={employeeForm.role}
-                      onChange={(event) =>
-                        updateEmployeeForm('role', event.target.value)
-                      }
-                      aria-invalid={employeeFormErrors.role ? true : undefined}
-                    />
-                  )}
-                  <FieldError message={employeeFormErrors.role} />
                 </div>
                 <div className="form-field field full">
-                  <label className="form-label">Email address <span aria-hidden="true">*</span></label>
-                  <input
+                  <label className="form-label">Description <span className="optional-label">optional</span></label>
+                  <textarea
                     className="form-control"
-                    type="email"
-                    placeholder="anna.molnar@company.com"
-                    value={employeeForm.email}
-                    disabled={editingEmployeeLinked}
-                    aria-describedby={editingEmployeeLinked ? 'employee-email-locked' : undefined}
+                    id="groupDescriptionInput"
+                    placeholder="Describe the purpose of this group..."
+                    value={groupForm.description}
                     onChange={(event) =>
-                      updateEmployeeForm('email', event.target.value)
+                      updateGroupForm('description', event.target.value)
                     }
-                    aria-invalid={employeeFormErrors.email ? true : undefined}
                   />
-                  {editingEmployeeLinked && <small id="employee-email-locked" className="people-field-note">
-                    The email cannot be changed after the sign-in account is created.</small>}
-                  <FieldError message={employeeFormErrors.email} />
                 </div>
                 <div className="form-field field full">
-                  <label className="form-label">Groups</label>
+                  <label className="form-label">Leaders <span className="optional-label">optional</span></label>
                   <GroupMultiSelect
-                    groups={groups}
-                    selectedGroupIds={employeeForm.groupIds}
-                    onChange={updateEmployeeGroups}
+                    groups={leaderOptions}
+                    selectedGroupIds={groupForm.leaderIds}
+                    onChange={(leaderIds) => updateGroupForm('leaderIds', leaderIds)}
+                    noun="leaders"
                   />
+                  <small className="people-field-note">Leaders see this group's reports, even if they are not members.</small>
                 </div>
               </div>
-              {employeeFormMessage !== '' && (
-                <InlineMessage tone="error">{employeeFormMessage}</InlineMessage>
+              {groupFormMessage !== '' && (
+                <InlineMessage tone="error">{groupFormMessage}</InlineMessage>
               )}
               <div className="modal-actions">
                 <button
                   className="btn btn-secondary people-button"
                   type="button"
-                  id="cancelManual"
-                  onClick={closeEmployeeModal}
-                  disabled={isSavingEmployee}
+                  id="cancelGroups"
+                  onClick={closeGroupModal}
+                  disabled={isSavingGroup}
                 >
                   Cancel
                 </button>
                 <button
                   className="btn btn-primary people-button"
                   type="submit"
-                  disabled={isSavingEmployee}
+                  disabled={isSavingGroup}
                 >
-                  {isSavingEmployee
+                  {isSavingGroup
                     ? <Pending label="Saving" />
-                    : editingEmployeeId === null
-                      ? 'Save employee'
-                      : 'Update employee'}
+                    : editingGroupId === null
+                      ? 'Create group'
+                      : 'Save changes'}
                 </button>
               </div>
-              </form>
-            </div>
-            {editingEmployeeId === null && canImportEmployees && <div
-              className={`panel${employeeTab === 'excelPanel' ? ' active' : ''}`}
-              id="excelPanel"
-            >
-              <ImportPanel
-                title="Upload Excel file"
-                description={`Use the .xlsx template: name, email, company role and system role, one employee per row. ${canAssignRoles ? 'Leave the system role empty to add people as Employee.' : 'Leave the system role empty: people are added as Employee, and only users allowed to assign roles can choose another one.'} Its Instructions sheet explains each column. Up to 1000 rows, 2 MB.`}
-                file={employeeImportFile}
-                message={employeeImportMessage}
-                errors={employeeImportErrors}
-                templateUrl={employeeTemplateUrl}
-                templateName="upload_employee_empty_template.xlsx"
-                uploadLabel="Upload employees"
-                uploadingLabel="Uploading..."
-                isUploading={isImportingEmployees}
-                onFileChange={(file) => {
-                  setEmployeeImportFile(file);
-                  setEmployeeImportMessage('');
-                  setEmployeeImportErrors([]);
-                }}
-                onUpload={handleImportEmployees}
-              />
-            </div>}
+            </form>
           </div>
+          {editingGroupId === null && <div
+            className={`panel${groupTab === 'groupExcelPanel' ? ' active' : ''}`}
+            id="groupExcelPanel"
+          >
+            <ImportPanel
+              title="Import groups from Excel"
+              description="Use the .xlsx template: group name and an optional description, one group per row. Its Instructions sheet explains the rules. Up to 1000 rows, 2 MB."
+              file={groupImportFile}
+              message={groupImportMessage}
+              errors={groupImportErrors}
+              templateUrl={groupTemplateUrl}
+              templateName="upload_group_empty_template.xlsx"
+              uploadLabel="Import groups"
+              uploadingLabel="Importing..."
+              isUploading={isImportingGroups}
+              onFileChange={(file) => {
+                setGroupImportFile(file);
+                setGroupImportMessage('');
+                setGroupImportErrors([]);
+              }}
+              onUpload={handleImportGroups}
+            />
+          </div>}
         </div>
-      </div>
-
-      <div
-        className={`modal-backdrop${isGroupsModalOpen ? ' open' : ''}`}
-        id="groupsModal"
-        aria-hidden={!isGroupsModalOpen}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) closeGroupModal();
-        }}
-      >
-        <div
-          className="modal group-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="groupsModalTitle"
-        >
-          <div className="modal-head">
-            <div>
-              <h2 id="groupsModalTitle">
-                {editingGroupId === null ? 'Add group' : 'Edit group'}
-              </h2>
-              <p>
-                {editingGroupId === null
-                  ? 'Create a new group in your organization.'
-                  : 'Update group name and description.'}
-              </p>
-            </div>
-            <button
-              className="close"
-              id="closeGroupsModal"
-              onClick={closeGroupModal}
-              type="button"
-              disabled={isSavingGroup}
-            >
-              ×
-            </button>
-          </div>
-          <div className="modal-body">
-            {editingGroupId === null && <div className="add-tabs">
-              <button
-                className={`add-tab${groupTab === 'groupManualPanel' ? ' active' : ''}`}
-                type="button"
-                onClick={() => setGroupTab('groupManualPanel')}
-              >
-                Manual entry
-              </button>
-              <button
-                className={`add-tab${groupTab === 'groupExcelPanel' ? ' active' : ''}`}
-                type="button"
-                onClick={() => setGroupTab('groupExcelPanel')}
-              >
-                Excel import
-              </button>
-            </div>}
-            <div
-              className={`panel${groupTab === 'groupManualPanel' || editingGroupId !== null ? ' active' : ''}`}
-              id="groupManualPanel"
-            >
-              <form onSubmit={handleSaveGroup}>
-                <div className="form-grid group-form-grid">
-                  <div className="form-field field full">
-                    <label className="form-label">Group name <span aria-hidden="true">*</span></label>
-                    <input
-                      className="form-control"
-                      id="groupNameInput"
-                      placeholder="e.g. Engineering"
-                      value={groupForm.name}
-                      onChange={(event) =>
-                        updateGroupForm('name', event.target.value)
-                      }
-                    />
-                  </div>
-                  <div className="form-field field full">
-                    <label className="form-label">Description <span className="optional-label">optional</span></label>
-                    <textarea
-                      className="form-control"
-                      id="groupDescriptionInput"
-                      placeholder="Describe the purpose of this group..."
-                      value={groupForm.description}
-                      onChange={(event) =>
-                        updateGroupForm('description', event.target.value)
-                      }
-                    />
-                  </div>
-                  <div className="form-field field full">
-                    <label className="form-label">Leaders <span className="optional-label">optional</span></label>
-                    <GroupMultiSelect
-                      groups={leaderOptions}
-                      selectedGroupIds={groupForm.leaderIds}
-                      onChange={(leaderIds) => updateGroupForm('leaderIds', leaderIds)}
-                      noun="leaders"
-                    />
-                    <small className="people-field-note">Leaders see this group's reports, even if they are not members.</small>
-                  </div>
-                </div>
-                {groupFormMessage !== '' && (
-                  <InlineMessage tone="error">{groupFormMessage}</InlineMessage>
-                )}
-                <div className="modal-actions">
-                  <button
-                    className="btn btn-secondary people-button"
-                    type="button"
-                    id="cancelGroups"
-                    onClick={closeGroupModal}
-                    disabled={isSavingGroup}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    className="btn btn-primary people-button"
-                    type="submit"
-                    disabled={isSavingGroup}
-                  >
-                    {isSavingGroup
-                      ? <Pending label="Saving" />
-                      : editingGroupId === null
-                        ? 'Create group'
-                        : 'Save changes'}
-                  </button>
-                </div>
-              </form>
-            </div>
-            {editingGroupId === null && <div
-              className={`panel${groupTab === 'groupExcelPanel' ? ' active' : ''}`}
-              id="groupExcelPanel"
-            >
-              <ImportPanel
-                title="Import groups from Excel"
-                description="Use the .xlsx template: group name and an optional description, one group per row. Its Instructions sheet explains the rules. Up to 1000 rows, 2 MB."
-                file={groupImportFile}
-                message={groupImportMessage}
-                errors={groupImportErrors}
-                templateUrl={groupTemplateUrl}
-                templateName="upload_group_empty_template.xlsx"
-                uploadLabel="Import groups"
-                uploadingLabel="Importing..."
-                isUploading={isImportingGroups}
-                onFileChange={(file) => {
-                  setGroupImportFile(file);
-                  setGroupImportMessage('');
-                  setGroupImportErrors([]);
-                }}
-                onUpload={handleImportGroups}
-              />
-            </div>}
-          </div>
-        </div>
-      </div>
+      </Modal>}
     </div>
   );
 }

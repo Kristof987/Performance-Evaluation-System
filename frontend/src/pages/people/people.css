@@ -902,10 +902,6 @@
   margin-top: 20px;
 }
 
-.people-drawer-lock {
-  overflow: hidden;
-}
-
 .people-drawer-backdrop {
   align-items: stretch;
   background: rgba(23, 26, 43, 0.28);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle } from 'lucide-react';
+import { useDialog } from '../../../components/useDialog';
 import type { CampaignEvaluationRules, CampaignGroupEvaluationMatrix } from '../campaign.types';
 import { clearMatrixPairs, matrixCell, matrixKey, matrixSelectedCount, type MatrixSelection } from '../matrix.utils';
 
@@ -70,27 +71,7 @@ export default function EvaluationMatrix({ group, notice, groups, onGroupChange,
   const roleForms = new Map<string, number | null>(rules.groups.find((item) => item.groupId === group.groupId)?.rolePairs.map((pair): [string, number | null] => [
     `${pair.evaluatorRoleId}:${pair.evaluateeRoleId}`, pair.formId,
   ]) ?? []);
-  useEffect(() => {
-    if (!confirmClear) return;
-    confirmRef.current?.querySelector<HTMLElement>('button')?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setConfirmClear(false);
-        clearTrigger.current?.focus();
-      }
-      if (event.key === 'Tab' && confirmRef.current) {
-        const focusable = [...confirmRef.current.querySelectorAll<HTMLElement>('button:not(:disabled)')];
-        if (!focusable.length) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [confirmClear]);
+  useDialog(confirmRef, () => setConfirmClear(false), confirmClear);
   function generate() {
     const value = Number(minimum);
     if (minimum.trim() === '' || !Number.isInteger(value) || value < 0 || value > 100) {

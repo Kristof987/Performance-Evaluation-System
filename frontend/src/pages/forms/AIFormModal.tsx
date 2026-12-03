@@ -4,6 +4,7 @@ import { generateAIForm, type AIGenerateRequest, type AIGeneratedForm, type AIGe
 import type { Section } from './sections.api';
 import InlineMessage from '../../components/feedback/InlineMessage';
 import { useConfirm } from '../../components/feedback/feedback-context';
+import Modal from '../../components/Modal';
 import Pending from '../../components/feedback/Pending';
 
 type Mapping = number | 'create' | null;
@@ -23,25 +24,12 @@ export default function AIFormModal({ sections, canManageSections, getAccessToke
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState('');
   const activeRequest = useRef<AbortController | null>(null);
-  const dialog = useRef<HTMLDivElement>(null);
   const descriptionInput = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     descriptionInput.current?.focus();
     return () => activeRequest.current?.abort();
   }, []);
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !importing) { activeRequest.current?.abort(); onClose(); }
-      if (event.key !== 'Tab') return;
-      const controls = Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), textarea:not(:disabled), select:not(:disabled)') ?? []);
-      if (!controls.length) return;
-      if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls[controls.length - 1].focus(); }
-      else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) { event.preventDefault(); controls[0].focus(); }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [importing, onClose]);
 
   async function generate() {
     if (!request.description.trim() || pending || importing) { setError('Describe the questionnaire before generating.'); return; }
@@ -78,8 +66,8 @@ export default function AIFormModal({ sections, canManageSections, getAccessToke
 
   function close() { if (importing) return; activeRequest.current?.abort(); onClose(); }
   const disabled = pending || importing;
-  return <div className="forms-editor-modal-backdrop" role="presentation"><div ref={dialog} className="forms-editor-modal forms-ai-modal" role="dialog" aria-modal="true" aria-labelledby="forms-ai-title" aria-describedby="forms-ai-description">
-    <div className="forms-editor-modal-head"><div><h3 id="forms-ai-title">Generate with AI</h3><p id="forms-ai-description">Create a draft to review and edit in the Forms Builder. Nothing is saved automatically.</p></div><button type="button" className="forms-editor-modal-close" aria-label="Close" disabled={importing} onClick={close}>X</button></div>
+  return <Modal id="forms-ai" variant="forms" className="forms-ai-modal" title="Generate with AI" busy={importing} onClose={close}
+    description="Create a draft to review and edit in the Forms Builder. Nothing is saved automatically.">
     <div className="forms-editor-modal-body forms-ai-body">
       <label className="form-field forms-editor-field"><span className="form-label">Description</span><textarea ref={descriptionInput} className="form-control" rows={4} maxLength={3000} value={request.description} disabled={disabled} placeholder="Describe the roles and skills this questionnaire should assess..." onChange={(event) => setRequest({ ...request, description: event.target.value })} /></label>
       <div className="forms-ai-options"><label className="form-field forms-editor-field"><span className="form-label">Evaluation type</span><select className="form-control" value={request.evaluation_type} disabled={disabled} onChange={(event) => setRequest({ ...request, evaluation_type: event.target.value as AIGenerateRequest['evaluation_type'] })}><option value="peer">Peer evaluation</option><option value="self">Self-evaluation</option><option value="manager">Manager evaluation</option></select></label>
@@ -95,7 +83,7 @@ export default function AIFormModal({ sections, canManageSections, getAccessToke
       </div>}
     </div>
     <div className="forms-editor-modal-actions"><button className="btn btn-secondary" type="button" disabled={importing} onClick={close}>Cancel</button>{generated && <button className="btn btn-secondary" type="button" disabled={disabled} onClick={generate}>Regenerate</button>}{generated ? <button className="btn btn-primary" type="button" disabled={disabled || mappings.some((item) => item === null)} onClick={importDraft}>{importing ? <Pending label="Importing" /> : 'Edit in Form Builder'}</button> : <button className="btn btn-primary" type="button" disabled={disabled || !request.description.trim()} onClick={generate}>{pending ? <Pending label="Generating" /> : 'Generate draft'}</button>}</div>
-  </div></div>;
+  </Modal>;
 }
 
 function QuestionSummary({ question }: { question: AIGeneratedQuestion }) {

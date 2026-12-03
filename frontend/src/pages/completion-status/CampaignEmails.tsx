@@ -4,6 +4,7 @@ import InlineMessage from '../../components/feedback/InlineMessage';
 import { useConfirm, useToast } from '../../components/feedback/feedback-context';
 import Pending from '../../components/feedback/Pending';
 import LoadingState from '../../components/feedback/LoadingState';
+import Modal from '../../components/Modal';
 import { useDates } from '../../app/dates';
 import {
   addCampaignReminder,
@@ -75,56 +76,48 @@ function ReminderDialog({ campaignId, onClose, onSent }: {
 
   const query = search.trim().toLowerCase();
   const visible = (recipients ?? []).filter((item) => !query || item.name.toLowerCase().includes(query) || item.email.toLowerCase().includes(query));
-  return <div className="modal-backdrop open" role="presentation" onClick={(event) => { if (event.target === event.currentTarget && !sending) onClose(); }}>
-    <div className="modal campaign-reminder-modal" role="dialog" aria-modal="true" aria-labelledby="reminderDialogTitle">
-      <div className="modal-head">
-        <div>
-          <h2 id="reminderDialogTitle">Send reminder email</h2>
-          <p>Only people with unfinished evaluations are listed. Each person gets at most one manual reminder per 24 hours.</p>
+  return <Modal id="reminder-dialog" className="campaign-reminder-modal" title="Send reminder email" busy={sending} onClose={onClose}
+    description="Only people with unfinished evaluations are listed. Each person gets at most one manual reminder per 24 hours.">
+    <div className="modal-body">
+      {error && <InlineMessage tone="error">{error}</InlineMessage>}
+      {recipients === null && !error && <LoadingState variant="section" label="Loading recipients" />}
+      {recipients !== null && recipients.length === 0 && <p className="completion-emails-muted">Everyone has finished their evaluations.</p>}
+      {recipients !== null && recipients.length > 0 && <>
+        <div className="campaign-reminder-quick" role="group" aria-label="Quick selection">
+          <span>Select:</span>
+          <button className="btn btn-secondary" type="button" onClick={() => choose('everyone')}>Everyone not finished</button>
+          <button className="btn btn-secondary" type="button" onClick={() => choose('not_started')}>Not started</button>
+          <button className="btn btn-secondary" type="button" onClick={() => choose('in_progress')}>In progress</button>
+          <button className="btn btn-secondary" type="button" onClick={() => setSelected(new Set())}>None</button>
         </div>
-        <button className="close" type="button" onClick={onClose} disabled={sending} aria-label="Close">×</button>
-      </div>
-      <div className="modal-body">
-        {error && <InlineMessage tone="error">{error}</InlineMessage>}
-        {recipients === null && !error && <LoadingState variant="section" label="Loading recipients" />}
-        {recipients !== null && recipients.length === 0 && <p className="completion-emails-muted">Everyone has finished their evaluations.</p>}
-        {recipients !== null && recipients.length > 0 && <>
-          <div className="campaign-reminder-quick" role="group" aria-label="Quick selection">
-            <span>Select:</span>
-            <button className="btn btn-secondary" type="button" onClick={() => choose('everyone')}>Everyone not finished</button>
-            <button className="btn btn-secondary" type="button" onClick={() => choose('not_started')}>Not started</button>
-            <button className="btn btn-secondary" type="button" onClick={() => choose('in_progress')}>In progress</button>
-            <button className="btn btn-secondary" type="button" onClick={() => setSelected(new Set())}>None</button>
-          </div>
-          <input className="form-control" value={search} placeholder="Search people" aria-label="Search people"
-            onChange={(event) => setSearch(event.target.value)} />
-          <ul className="campaign-reminder-people">
-            {visible.map((item) => <li key={item.employee_id}>
-              <label>
-                <input type="checkbox" checked={selected.has(item.employee_id)} disabled={item.recently_reminded || sending}
-                  onChange={() => toggle(item.employee_id)} />
-                <span>
-                  <strong>{item.name}</strong>
-                  <small>{item.email}</small>
-                </span>
-                <span className="campaign-reminder-counts">
-                  {item.not_started > 0 && <em className="not-started">{item.not_started} not started</em>}
-                  {item.in_progress > 0 && <em className="in-progress">{item.in_progress} in progress</em>}
-                  {item.last_reminded_at && <small>{item.recently_reminded ? 'Reminded today' : `Last reminded ${dates.day(item.last_reminded_at)}`}</small>}
-                </span>
-              </label>
-            </li>)}
-          </ul>
-        </>}
-        <div className="modal-actions">
-          <button className="btn btn-secondary" type="button" onClick={onClose} disabled={sending}>Cancel</button>
-          <button className="btn btn-primary" type="button" onClick={() => void send()} disabled={sending || selected.size === 0}>
-            {sending ? <Pending label="Sending" /> : `Send to ${selected.size} ${selected.size === 1 ? 'person' : 'people'}`}
-          </button>
-        </div>
+        <input className="form-control" value={search} placeholder="Search people" aria-label="Search people"
+          onChange={(event) => setSearch(event.target.value)} />
+        <ul className="campaign-reminder-people">
+          {visible.map((item) => <li key={item.employee_id}>
+            <label>
+              <input type="checkbox" checked={selected.has(item.employee_id)} disabled={item.recently_reminded || sending}
+                onChange={() => toggle(item.employee_id)} />
+              <span>
+                <strong>{item.name}</strong>
+                <small>{item.email}</small>
+              </span>
+              <span className="campaign-reminder-counts">
+                {item.not_started > 0 && <em className="not-started">{item.not_started} not started</em>}
+                {item.in_progress > 0 && <em className="in-progress">{item.in_progress} in progress</em>}
+                {item.last_reminded_at && <small>{item.recently_reminded ? 'Reminded today' : `Last reminded ${dates.day(item.last_reminded_at)}`}</small>}
+              </span>
+            </label>
+          </li>)}
+        </ul>
+      </>}
+      <div className="modal-actions">
+        <button className="btn btn-secondary" type="button" onClick={onClose} disabled={sending}>Cancel</button>
+        <button className="btn btn-primary" type="button" onClick={() => void send()} disabled={sending || selected.size === 0}>
+          {sending ? <Pending label="Sending" /> : `Send to ${selected.size} ${selected.size === 1 ? 'person' : 'people'}`}
+        </button>
       </div>
     </div>
-  </div>;
+  </Modal>;
 }
 
 /** Launch email, scheduled reminders and manual reminders for one campaign. */

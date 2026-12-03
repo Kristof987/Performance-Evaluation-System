@@ -6,6 +6,7 @@ import { ApiAccessError } from '../../auth/authenticated-api';
 import AppLayout from '../layout/AppLayout';
 import { useConfirm, useToast } from '../../components/feedback/feedback-context';
 import InlineMessage from '../../components/feedback/InlineMessage';
+import Modal from '../../components/Modal';
 import '../hr-home/hr-home.css';
 import './forms.css';
 import './questionnaire-choices.css';
@@ -160,36 +161,6 @@ export default function Forms() {
     document.addEventListener('keydown', onKeyDown);
     return () => { document.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('focusin', onFocusIn); document.removeEventListener('keydown', onKeyDown); };
   }, [newFormOpen]);
-
-  useEffect(() => {
-    if (!createOpen) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !createRequestPending.current) { setCreateOpen(false); createTrigger.current?.focus(); }
-      if (event.key === 'Tab') {
-        const dialog = document.getElementById('forms-create-dialog');
-        const controls = Array.from(dialog?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)') ?? []);
-        if (!controls.length) return;
-        if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls[controls.length - 1].focus(); }
-        else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) { event.preventDefault(); controls[0].focus(); }
-      }
-    }
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [createOpen]);
-
-  useEffect(() => {
-    if (!pendingNavigation) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !saveRequestPending.current) { setPendingNavigation(null); navigationTrigger.current?.focus(); }
-      if (event.key !== 'Tab') return;
-      const controls = Array.from(document.getElementById('forms-leave-dialog')?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
-      if (!controls.length) return;
-      if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls[controls.length - 1].focus(); }
-      else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) { event.preventDefault(); controls[0].focus(); }
-    }
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [pendingNavigation]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -546,13 +517,13 @@ export default function Forms() {
             </div>}</section>
          <aside className="card forms-editor-card forms-editor-settings-panel"><div className="forms-editor-card-head"><h3>{draft && selected?.type === 'section' ? 'Section settings' : 'Question settings'}</h3></div>{!canManageForms ? <div className="forms-editor-state">Read-only access. Use Preview to view the questionnaire.</div> : !draft ? <div className="forms-editor-state">Settings will appear when a form or template is open.</div> : selected?.type === 'section' ? <div className="forms-editor-props"><h3>{sectionNameFor(selected.id)}</h3><p>{sectionQuestions(draft.questions, selected.id).length} questions</p><button className="btn btn-secondary" onClick={() => appendQuestion(selected.id)}>Add question</button><button className="forms-editor-delete-link" onClick={() => removeSection(selected.id)}>Remove section from form</button></div> : selectedQuestion ? <QuestionEditor question={selectedQuestion} sections={sections.filter((section) => !section.is_archived || draft.questions.some((block) => block.type === 'section' && block.section_id === section.id))} current={draft.questions.find((block) => block.type === 'section' && block.questions.some((question) => question.id === selectedQuestion.id))?.type === 'section' ? (draft.questions.find((block) => block.type === 'section' && block.questions.some((question) => question.id === selectedQuestion.id)) as Extract<FormBlock, { type: 'section' }>).section_id : null} onUpdate={(patch) => updateQuestion(selectedQuestion.id, patch)} onMove={(id) => moveQuestion(selectedQuestion.id, id)} onDelete={() => deleteQuestion(selectedQuestion.id)} /> : <div className="forms-editor-state">Select a question or section to edit it.</div>}</aside></>}</section>
     {manageOpen && <ManageSections sections={sections} name={sectionName} editing={editingSection} pending={sectionPending} error={sectionError} canManage={canManageSections} onName={setSectionName} onEdit={(item) => { setEditingSection(item); setSectionName(item?.name ?? ''); setSectionError(''); }} onSave={() => saveSection()} onArchive={archiveSection} onClose={() => { setManageOpen(false); setEditingSection(null); setSectionName(''); manageTrigger.current?.focus(); }} />}
-    {pendingNavigation && <div className="forms-editor-modal-backdrop" role="presentation"><div className="forms-editor-modal forms-leave-modal" id="forms-leave-dialog" role="dialog" aria-modal="true" aria-labelledby="forms-leave-title" aria-describedby="forms-leave-description">
-      <div className="forms-editor-modal-head"><div><h3 id="forms-leave-title">Unsaved changes</h3><p id="forms-leave-description">Save this questionnaire before leaving, or discard your changes.</p></div></div>
+    {pendingNavigation && <Modal id="forms-leave" variant="forms" className="forms-leave-modal" title="Unsaved changes" description="Save this questionnaire before leaving, or discard your changes."
+      showClose={false} busy={saving} onClose={() => setPendingNavigation(null)}>
       {navigationSaveFailed && <InlineMessage tone="error" className="forms-leave-error">{message}</InlineMessage>}
       <div className="forms-editor-modal-actions"><button className="btn btn-secondary" type="button" autoFocus disabled={saving} onClick={() => { setPendingNavigation(null); navigationTrigger.current?.focus(); }}>Stay and continue editing</button><button className="btn btn-secondary" type="button" disabled={saving} onClick={discardAndContinue}>Discard changes</button><button className="btn btn-primary" type="button" disabled={saving || !canManageForms} onClick={() => { void saveAndContinue(); }}>{saving ? <Pending label="Saving" /> : 'Save and continue'}</button></div>
-    </div></div>}
-    {createOpen && <div className="forms-editor-modal-backdrop" role="presentation"><div className="forms-editor-modal forms-create-modal" id="forms-create-dialog" role="dialog" aria-modal="true" aria-labelledby="forms-create-title" aria-describedby="forms-create-subtitle">
-      <div className="forms-editor-modal-head"><div><h3 id="forms-create-title">Create form</h3><p id="forms-create-subtitle">Choose how to start your questionnaire.</p></div><button className="forms-editor-modal-close" type="button" aria-label="Close" disabled={createPending} onClick={closeCreate}>×</button></div>
+    </Modal>}
+    {createOpen && <Modal id="forms-create" variant="forms" className="forms-create-modal" title="Create form" description="Choose how to start your questionnaire."
+      busy={createPending} onClose={closeCreate}>
       <div className="forms-editor-modal-body"><label className="form-field forms-editor-field"><span className="form-label">Form name</span><input className="form-control" aria-label="Form name" autoFocus value={createName} disabled={createPending} onChange={(event) => { setCreateName(event.target.value); setCreateError(''); }} /></label>
         <button type="button" className={`forms-create-option${createSource === 'scratch' ? ' active' : ''}`} aria-pressed={createSource === 'scratch'} disabled={createPending} onClick={() => { setCreateSource('scratch'); setCreateError(''); }}><strong>Start from scratch</strong><span>Create an empty questionnaire and add your own sections and questions.</span></button>
         <button type="button" className={`forms-create-option${createSource === 'template' ? ' active' : ''}`} aria-pressed={createSource === 'template'} disabled={createPending} onClick={() => { setCreateSource('template'); setCreateError(''); }}><strong>Start from a template</strong><span>Choose an existing questionnaire template.</span></button>
@@ -562,7 +533,7 @@ export default function Forms() {
         {createError && <InlineMessage tone="error">{createError}</InlineMessage>}
       </div>
       <div className="forms-editor-modal-actions"><button className="btn btn-secondary" type="button" disabled={createPending} onClick={closeCreate}>Cancel</button><button className="btn btn-primary" type="button" disabled={createPending || !createName.trim() || (createSource === 'template' && (!createTemplate || !!templatesError || templatesLoading))} onClick={confirmCreate}>{createPending ? <Pending label="Creating" /> : 'Create form'}</button></div>
-    </div></div>}
+    </Modal>}
     {excelOpen && <ExcelFormImportModal kind={mode === 'templates' ? 'template' : 'form'} getAccessToken={getAccessTokenSilently} onImport={importExcelForm} onClose={() => setExcelOpen(false)} />}
     {aiOpen && <AIFormModal sections={sections} canManageSections={canManageSections} getAccessToken={getAccessTokenSilently} onImport={importAIForm} onClose={() => { setAiOpen(false); createTrigger.current?.focus(); }} />}
     {previewOpen && draft && <Preview draft={draft} name={sectionNameFor} onClose={() => setPreviewOpen(false)} />}
@@ -683,30 +654,11 @@ function QuestionEditor({ question, sections, current, onUpdate, onMove, onDelet
 function ManageSections({ sections, name, editing, pending, error, canManage, onName, onEdit, onSave, onArchive, onClose }: { sections: Section[]; name: string; editing: Section | null; pending: boolean; error: string; canManage: boolean; onName: (name: string) => void; onEdit: (section: Section | null) => void; onSave: () => Promise<boolean>; onArchive: (section: Section) => void; onClose: () => void }) {
   const [filter, setFilter] = useState<'active' | 'archived'>('active');
   const [creating, setCreating] = useState(false);
-  const dialog = useRef<HTMLDivElement>(null);
   const newTrigger = useRef<HTMLButtonElement>(null);
   function cancelEdit() {
     setCreating(false); onEdit(null);
     requestAnimationFrame(() => newTrigger.current?.focus());
   }
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        if (pending) return;
-        if (creating || editing) { setCreating(false); onEdit(null); requestAnimationFrame(() => newTrigger.current?.focus()); }
-        else onClose();
-      }
-      if (event.key !== 'Tab') return;
-      const controls = Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)') ?? []);
-      if (!controls.length) return;
-      if (!dialog.current?.contains(document.activeElement)) { event.preventDefault(); controls[0].focus(); }
-      else if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls[controls.length - 1].focus(); }
-      else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) { event.preventDefault(); controls[0].focus(); }
-    }
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [creating, editing, pending, onClose, onEdit]);
   async function submitSection(event: FormEvent) {
     event.preventDefault();
     if (!validName || pending) return;
@@ -717,7 +669,7 @@ function ManageSections({ sections, name, editing, pending, error, canManage, on
   }
   const visible = sections.filter((section) => section.is_archived === (filter === 'archived'));
   const validName = !!name.trim() && name.trim().replace(/\s+/g, ' ').length <= 120;
-  return <div className="forms-editor-modal-backdrop" role="presentation"><div ref={dialog} className="forms-editor-modal forms-sections-modal" role="dialog" aria-modal="true" aria-labelledby="forms-sections-title">
+  return <Modal id="forms-sections" variant="forms" className="forms-sections-modal" busy={pending} onClose={creating || editing ? cancelEdit : onClose}>
     <div className="forms-editor-modal-head forms-sections-head"><h3 id="forms-sections-title">Manage sections</h3><div>{canManage && <button ref={newTrigger} className="btn btn-secondary forms-section-new" type="button" autoFocus disabled={pending || creating || !!editing} onClick={() => { onEdit(null); setFilter('active'); setCreating(true); }}><Plus size={14} aria-hidden="true" /> New</button>}<button className="forms-editor-modal-close" type="button" aria-label="Close Manage sections" autoFocus={!canManage} disabled={pending} onClick={onClose}><X size={17} aria-hidden="true" /></button></div></div>
     <div className="forms-sections-content">
       <div className="forms-sections-filters" role="group" aria-label="Section status"><button type="button" className={filter === 'active' ? 'active' : ''} aria-pressed={filter === 'active'} disabled={pending || creating || !!editing} onClick={() => setFilter('active')}>Active</button><button type="button" className={filter === 'archived' ? 'active' : ''} aria-pressed={filter === 'archived'} disabled={pending || creating || !!editing} onClick={() => setFilter('archived')}>Archived</button></div>
@@ -727,6 +679,6 @@ function ManageSections({ sections, name, editing, pending, error, canManage, on
         {editing?.id === section.id ? <form className="forms-section-inline" onSubmit={(event) => { void submitSection(event); }}><input className="form-control" aria-label={`Rename ${section.name}`} autoFocus value={name} disabled={pending} onChange={(event) => onName(event.target.value)} /><button className="btn btn-primary" type="submit" disabled={pending || !canManage || !validName}>{pending ? <Pending label="Saving" /> : 'Save'}</button><button className="btn btn-secondary" type="button" disabled={pending} onClick={cancelEdit}>Cancel</button>{name.trim().replace(/\s+/g, ' ').length > 120 && <small className="forms-option-error">Use 120 characters or fewer.</small>}</form> : <><div className="forms-section-label"><strong>{section.name}</strong><span>{section.is_archived ? 'Archived' : 'Active'}</span></div><div className="forms-section-actions">{!section.is_archived && <button className="btn btn-secondary" type="button" disabled={pending || !canManage} onClick={() => onEdit(section)}>Rename</button>}<button className="btn btn-secondary" type="button" disabled={pending || !canManage} onClick={() => onArchive(section)}>{section.is_archived ? 'Restore' : 'Archive'}</button></div></>}
       </div>)}</div>
     </div>
-  </div></div>;
+  </Modal>;
 }
 function Preview({ draft, name, onClose }: { draft: ReviewFormValues; name: (id: number) => string; onClose: () => void }) { return <div className="forms-preview-backdrop"><div className="forms-preview-modal"><div className="forms-preview-topbar"><div><h3>Questionnaire preview</h3><span className="forms-preview-mode">Preview mode</span></div><button className="forms-editor-modal-close" onClick={onClose}>×</button></div><div className="forms-preview-body"><div className="forms-preview-paper"><h2>{draft.name}</h2>{draft.questions.map((block, blockIndex) => <div key={blockIndex}>{block.type === 'section' && <h3 className="forms-preview-section-title">{name(block.section_id)}</h3>}{(block.type === 'section' ? block.questions : [block.question]).map((question, questionIndex) => { const index = draft.questions.slice(0, blockIndex).reduce((count, previous) => count + (previous.type === 'section' ? previous.questions.length : 1), questionIndex + 1); const min = question.scale_min ?? 1; const max = question.scale_max ?? 5; return <div className="forms-preview-question" key={question.id}><strong>{index}. {question.text} {question.required && '*'}</strong>{isScale(question) && Array.isArray(question.scale_labels) ? <RatingChoices name={question.id} min={min} max={max} minLabel={question.min_label} maxLabel={question.max_label} labels={question.scale_labels as string[]} /> : isScale(question) ? <div className="forms-preview-scale-group"><div className="forms-preview-scale">{Array.from({ length: max - min + 1 }, (_, value) => <label key={value}><input type="radio" name={question.id} />{min + value}</label>)}</div><div className="forms-preview-endpoints"><span>{question.min_label || 'Lowest rating'}</span><span>{question.max_label || 'Highest rating'}</span></div></div> : choiceTypes.has(question.type) ? <div className="forms-preview-choice-group">{optionsFor(question).map((option) => <label key={option.id}><input type={question.type === 'Single choice' ? 'radio' : 'checkbox'} name={question.id} /> {option.label}</label>)}</div> : <textarea className="form-control" placeholder="Preview response" />}</div>; })}</div>)}</div></div><div className="forms-preview-footer"><span>Responses are not saved.</span><button className="btn btn-primary" onClick={onClose}>Close preview</button></div></div></div>; }
