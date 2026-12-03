@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:wght@400&family=Inter:wght@100..900&display=swap');
-
 /* Section blocks retain the existing card language while making structural nesting clear. */
 .forms-section-block {
   background: var(--color-surface-subtle);
@@ -494,18 +492,6 @@
 
 .forms-editor-field textarea.form-control {
   min-height: 72px;
-}
-
-.forms-page .sr-only {
-  clip: rect(0, 0, 0, 0);
-  border: 0;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  padding: 0;
-  position: absolute;
-  white-space: nowrap;
-  width: 1px;
 }
 
 .forms-editor-main {

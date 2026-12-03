@@ -104,7 +104,7 @@ export default function CampaignList({
               <th>Period</th>
               <th>Completion</th>
               <th>Evaluations</th>
-              <th><span className="campaign-visually-hidden">Actions</span></th>
+              <th><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>

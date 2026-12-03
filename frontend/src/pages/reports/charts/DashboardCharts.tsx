@@ -13,7 +13,7 @@ export function Delta({ current, previous, digits = 2, unit = '', label }: { cur
   if (!delta) return null;
   const tone = delta.value > 0 ? 'up' : delta.value < 0 ? 'down' : 'flat';
   const Icon = tone === 'up' ? ArrowUpRight : tone === 'down' ? ArrowDownRight : Minus;
-  return <span className={`reports-delta is-${tone}`} title={label ? `${delta.label}${unit} ${label}` : undefined}><Icon size={13} aria-hidden="true" />{delta.label}{unit}{label && <span className="reports-sr-only"> {label}</span>}</span>;
+  return <span className={`reports-delta is-${tone}`} title={label ? `${delta.label}${unit} ${label}` : undefined}><Icon size={13} aria-hidden="true" />{delta.label}{unit}{label && <span className="sr-only"> {label}</span>}</span>;
 }
 
 type TooltipRow = { name: string; value: string; color?: string };
@@ -83,7 +83,7 @@ export type HeatmapRow = { id: number; name: string; color?: string; cells: Reco
 export function Heatmap({ theme, sections, rows, onCell }: { theme: ChartTheme; sections: Array<{ id: number; name: string }>; rows: HeatmapRow[]; onCell?: (sectionId: number, groupId: number | null) => void }) {
   const ink = scoreInk(theme);
   return <div className="reports-heatmap-wrap"><table className="reports-heatmap">
-    <thead><tr><th scope="col"><span className="reports-sr-only">Group</span></th>{sections.map((section) => <th key={section.id} scope="col" title={section.name}>{shorten(section.name, 16)}</th>)}</tr></thead>
+    <thead><tr><th scope="col"><span className="sr-only">Group</span></th>{sections.map((section) => <th key={section.id} scope="col" title={section.name}>{shorten(section.name, 16)}</th>)}</tr></thead>
     <tbody>{rows.map((row) => <tr key={row.id} className={row.emphasis ? 'is-emphasis' : undefined}>
       <th scope="row" title={row.name}>{row.color && <i style={{ background: row.color }} aria-hidden="true" />}{row.name}</th>
       {sections.map((section) => {

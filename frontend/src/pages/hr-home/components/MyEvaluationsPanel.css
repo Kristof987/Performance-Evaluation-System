@@ -127,9 +127,6 @@
 .my-evaluation-muted {
   font-weight: 700;
   white-space: nowrap;
-}
-
-.my-evaluation-muted {
   color: var(--color-text-muted) !important;
 }
 

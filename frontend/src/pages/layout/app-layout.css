@@ -88,10 +88,8 @@
 .sidebar.is-dragging .sidebar-toggle span {
   background: var(--color-primary);
 }
-.sidebar-toggle:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
+.sidebar-toggle:focus-visible,
+.nav-item:focus-visible,
 .layout.sidebar-collapsed .sidebar {
   align-items: center;
   padding-left: 10px;
@@ -116,11 +114,6 @@
   justify-content: center;
   padding-left: 9px;
   padding-right: 9px;
-}
-.layout.sidebar-collapsed .user-menu {
-  justify-content: center;
-  padding-left: 0;
-  padding-right: 0;
 }
 .company {
   align-items: center;
@@ -192,10 +185,6 @@
 .nav-item.active:hover .nav-item-label {
   color: var(--color-on-primary);
 }
-.nav-item:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
 .nav-item-label {
   color: var(--color-text-secondary);
   font-size: 14px;
@@ -220,6 +209,9 @@
   width: 100%;
 }
 .layout.sidebar-collapsed .user-menu {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
   gap: 0;
 }
 .layout.sidebar-collapsed .user-avatar {

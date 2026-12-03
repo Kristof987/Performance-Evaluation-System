@@ -1,10 +1,3 @@
-.employee-home-main {
-  align-items: stretch;
-  gap: clamp(14px, 2.4vh, 28px);
-  max-width: none;
-  width: 100%;
-}
-
 .employee-home-page .greeting {
   align-items: flex-start;
   display: flex;
@@ -35,15 +28,6 @@
   width: 100%;
 }
 
-.employee-work-overview {
-  align-items: start;
-  display: grid;
-  gap: 0;
-  grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
-  padding: 0;
-  width: 100%;
-}
-
 .employee-dashboard-panel {
   border-radius: 14px;
   display: grid;
@@ -71,9 +55,6 @@
   font-size: 14px;
   line-height: 1.35;
   margin: 0;
-}
-
-.employee-plain-empty {
   background: var(--color-surface-subtle);
   border-radius: 8px;
   padding: 13px 14px;
@@ -87,15 +68,6 @@
 .employee-history-list {
   display: grid;
   gap: 10px;
-}
-
-.employee-compact-row {
-  align-items: center;
-  border-bottom: 1px solid var(--color-border);
-  display: grid;
-  gap: 14px;
-  grid-template-columns: minmax(0, 1fr) auto;
-  padding: 0 0 12px;
 }
 
 .employee-compact-row:last-child {
@@ -161,7 +133,10 @@
 
 /* Dashboard layout; preview-specific rules above remain scoped to the preview. */
 .employee-home-main {
+  align-items: stretch;
   gap: 22px;
+  max-width: none;
+  width: 100%;
   min-width: 0;
 }
 
@@ -203,8 +178,11 @@
 
 .employee-work-overview {
   align-items: start;
+  display: grid;
   gap: 18px;
   grid-template-columns: minmax(0, 1.7fr) minmax(250px, 1fr);
+  padding: 0;
+  width: 100%;
 }
 
 .employee-home-page .employee-dashboard-panel {
@@ -222,6 +200,11 @@
 }
 
 .employee-compact-row {
+  align-items: center;
+  border-bottom: 1px solid var(--color-border);
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) auto;
   padding: 12px 0;
 }
 
