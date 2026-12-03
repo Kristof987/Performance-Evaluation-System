@@ -7,6 +7,7 @@ import InlineMessage from '../../../components/feedback/InlineMessage';
 import LoadError from '../../../components/feedback/LoadError';
 import { useToast } from '../../../components/feedback/feedback-context';
 import LoadingState from '../../../components/feedback/LoadingState';
+import { errorMessage } from '../../../app/errors';
 
 type Draft = { peers: string; cohort: string };
 
@@ -55,7 +56,7 @@ export default function PrivacySettings() {
       setDraft({ peers: String(updated.min_individual_peer_reviewers), cohort: String(updated.min_aggregate_evaluatees) });
       toast.success('Privacy thresholds saved. Reports use them from the next page load');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Privacy settings could not be saved.');
+      setError(errorMessage(cause, 'Privacy settings could not be saved.'));
     } finally {
       setSaving(false);
     }

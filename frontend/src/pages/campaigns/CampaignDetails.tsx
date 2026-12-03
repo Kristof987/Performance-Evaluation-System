@@ -23,6 +23,7 @@ import InlineMessage from '../../components/feedback/InlineMessage';
 import Pending from '../../components/feedback/Pending';
 import LoadingState from '../../components/feedback/LoadingState';
 import { useDates, zoneLabel } from '../../app/dates';
+import { errorMessage } from '../../app/errors';
 
 function countLabel(count: number, singular: string, plural = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : plural}`;
@@ -225,7 +226,7 @@ export function CampaignDetails() {
     setPeopleError('');
     fetchPeople(getAccessToken, controller.signal)
       .then((people) => { if (!controller.signal.aborted) setPeoplePreview({ campaignId: campaign.id, employees: people.employees }); })
-      .catch((error: unknown) => { if (!controller.signal.aborted) setPeopleError(error instanceof Error ? error.message : 'Employee preview could not be loaded.'); })
+      .catch((error: unknown) => { if (!controller.signal.aborted) setPeopleError(errorMessage(error, 'Employee preview could not be loaded.')); })
       .finally(() => { if (!controller.signal.aborted) setPeopleLoading(false); });
     return () => controller.abort();
   }, [tab, setupSection, campaign?.id, getAccessToken, peoplePreview?.campaignId]);

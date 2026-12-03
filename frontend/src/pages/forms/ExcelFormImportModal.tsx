@@ -5,6 +5,7 @@ import InlineMessage from '../../components/feedback/InlineMessage';
 import Modal from '../../components/Modal';
 import Pending from '../../components/feedback/Pending';
 import { importFormFromExcel, type ExcelFormDraft } from './forms.api';
+import { errorMessage } from '../../app/errors';
 
 const templateUrl = new URL('../../resources/upload_form_empty_template.xlsx', import.meta.url).href;
 /** Same limit as the server; checked here so a too large file fails before it is uploaded. */
@@ -33,7 +34,7 @@ export default function ExcelFormImportModal({ kind, getAccessToken, onImport, o
       if (result.errors.length || !result.form) { setRowErrors(result.errors); setError('Nothing was imported. Fix these rows and upload the file again.'); return; }
       await onImport(result.form);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The Excel file could not be imported.');
+      setError(errorMessage(cause, 'The Excel file could not be imported.'));
     } finally {
       setPending(false);
     }

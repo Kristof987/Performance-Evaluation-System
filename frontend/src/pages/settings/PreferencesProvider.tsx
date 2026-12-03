@@ -3,6 +3,7 @@ import { useAppAuth } from '../../auth/AppAuth';
 import { defaultPreferences, fetchPreferences, patchPreferences, type Preferences } from './settings.api';
 import { applyTheme, cachedTheme } from './theme';
 import { PreferencesContext } from './preferences-context';
+import { errorMessage } from '../../app/errors';
 
 export default function PreferencesProvider({ children }: { children: ReactNode }) {
   const { state, getAccessToken } = useAppAuth();
@@ -30,7 +31,7 @@ export default function PreferencesProvider({ children }: { children: ReactNode 
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) setFailure({
-          owner, message: cause instanceof Error ? cause.message : 'Preferences could not be loaded.',
+          owner, message: errorMessage(cause, 'Preferences could not be loaded.'),
         });
       });
     return () => controller.abort();

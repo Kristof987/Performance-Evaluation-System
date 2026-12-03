@@ -12,6 +12,7 @@ import { formatUserName } from '../../layout/sidebar-user';
 import { useAppAuth } from '../../../auth/AppAuth';
 import { ApiAccessError } from '../../../auth/authenticated-api';
 import { useToast } from '../../../components/feedback/feedback-context';
+import { errorMessage } from '../../../app/errors';
 
 export function useCampaigns() {
   const navigate = useNavigate();
@@ -77,9 +78,7 @@ export function useCampaigns() {
        navigate(`/campaigns/${saved.id}`);
     } catch (error) {
       if (error instanceof ApiAccessError) retryAuth0();
-      setCreateMessage(
-        error instanceof Error ? error.message : 'Campaign could not be saved.',
-      );
+      setCreateMessage(errorMessage(error, 'Campaign could not be saved.'));
     } finally {
       saving.current = false;
       setIsSavingCampaign(false);

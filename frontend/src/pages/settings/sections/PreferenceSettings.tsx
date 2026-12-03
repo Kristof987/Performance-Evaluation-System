@@ -6,6 +6,7 @@ import InlineMessage from '../../../components/feedback/InlineMessage';
 import { useToast } from '../../../components/feedback/feedback-context';
 import { useUnsavedChangesGuard } from '../../../components/feedback/useUnsavedChangesGuard';
 import Pending from '../../../components/feedback/Pending';
+import { errorMessage } from '../../../app/errors';
 
 export default function PreferenceSettings() {
   const { state } = useAppAuth();
@@ -38,7 +39,7 @@ export default function PreferenceSettings() {
       setDraft(saved); setBaseline(saved); toast.success('Preferences saved');
     } catch (cause) {
       setDraft(baseline);
-      setError(cause instanceof Error ? cause.message : 'Preferences could not be saved.');
+      setError(errorMessage(cause, 'Preferences could not be saved.'));
     } finally {
       pending.current = false; setSaving(false);
     }

@@ -7,6 +7,7 @@ import InlineMessage from '../../../components/feedback/InlineMessage';
 import LoadError from '../../../components/feedback/LoadError';
 import { useConfirm, useToast } from '../../../components/feedback/feedback-context';
 import LoadingState from '../../../components/feedback/LoadingState';
+import { errorMessage } from '../../../app/errors';
 
 // Removing these from your own role would lock you out of this page.
 const SELF_PROTECTED = new Set(['permissions.manage', 'settings.read']);
@@ -64,7 +65,7 @@ export default function PermissionsSettings() {
       toast.success(success);
       return true;
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The role could not be changed.');
+      setError(errorMessage(cause, 'The role could not be changed.'));
       return false;
     } finally {
       setSaving(false);
@@ -96,7 +97,7 @@ export default function PermissionsSettings() {
       setMatrix(result); setDraft(grantsOf(result));
       toast.success('Permissions saved. Affected users see the change after they reload the app');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Permissions could not be saved.');
+      setError(errorMessage(cause, 'Permissions could not be saved.'));
     } finally {
       setSaving(false);
     }

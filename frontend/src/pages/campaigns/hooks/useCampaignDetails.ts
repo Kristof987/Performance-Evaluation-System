@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router';
 import { useAppAuth } from '../../../auth/AppAuth';
 import { ApiAccessError, ApiRequestError } from '../../../auth/authenticated-api';
+import { errorMessage } from '../../../app/errors';
 import { useToast } from '../../../components/feedback/feedback-context';
 import type {
   Campaign,
@@ -106,6 +107,24 @@ export function useCampaignDetails(id: string | undefined) {
     && state.user.permissions.includes('campaigns.manage');
   function handleAuthError(error: unknown) {
     if (error instanceof ApiAccessError) retryAuth0();
+  }
+  /**
+   * Runs a setup save: marks it busy, clears its message and, on failure, shows the error there.
+   * Nothing is applied once the user has moved to another campaign (routeVersion changed).
+   */
+  async function runSetupAction(setBusy: (busy: boolean) => void, setMessage: (message: string) => void, fallback: string,
+    action: (version: number) => Promise<void>) {
+    const version = routeVersion.current;
+    setBusy(true);
+    setMessage('');
+    try {
+      await action(version);
+    } catch (error) {
+      handleAuthError(error);
+      if (routeVersion.current === version) setMessage(errorMessage(error, fallback));
+    } finally {
+      if (routeVersion.current === version) setBusy(false);
+    }
   }
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [campaignGroups, setCampaignGroups] = useState<CampaignGroups>({
@@ -284,7 +303,7 @@ export function useCampaignDetails(id: string | undefined) {
       .catch((error: unknown) => {
         if (cancelled) return;
         handleAuthError(error);
-        setEligibilityError(error instanceof Error ? error.message : 'Deletion eligibility could not be loaded.');
+        setEligibilityError(errorMessage(error, 'Deletion eligibility could not be loaded.'));
       })
       .finally(() => { if (!cancelled) setIsLoadingEligibility(false); });
     return () => { cancelled = true; };
@@ -316,7 +335,7 @@ export function useCampaignDetails(id: string | undefined) {
         }
       } catch (error) {
         handleAuthError(error);
-        if (routeVersion.current === version) setActionMessage(error instanceof Error ? error.message : 'Deletion eligibility could not be loaded.');
+        if (routeVersion.current === version) setActionMessage(errorMessage(error, 'Deletion eligibility could not be loaded.'));
         return;
       } finally {
         if (routeVersion.current === version) {
@@ -376,7 +395,7 @@ export function useCampaignDetails(id: string | undefined) {
         setCampaignError('Campaign not found. It may have been deleted.');
         return;
       }
-      setDestructiveError(error instanceof Error ? error.message : 'Campaign could not be updated.');
+      setDestructiveError(errorMessage(error, 'Campaign could not be updated.'));
       if (error instanceof ApiRequestError && error.status === 409) {
         try {
           const refreshed = await fetchCampaign(getAccessTokenSilently, campaign.id, new AbortController().signal);
@@ -424,7 +443,7 @@ export function useCampaignDetails(id: string | undefined) {
       .catch((error: unknown) => {
         if (controller.signal.aborted || routeVersion.current !== version) return;
         handleAuthError(error);
-        setSetupPreviewError(error instanceof Error ? error.message : 'Selected group setup could not be loaded.');
+        setSetupPreviewError(errorMessage(error, 'Selected group setup could not be loaded.'));
       })
       .finally(() => { if (!controller.signal.aborted && routeVersion.current === version) setIsSetupPreviewLoading(false); });
     return () => controller.abort();
@@ -517,7 +536,7 @@ export function useCampaignDetails(id: string | undefined) {
       } else setOperationalMetrics(metrics);
     } catch (error) {
       handleAuthError(error);
-      if (routeVersion.current === version) setConfirmationError(error instanceof Error ? error.message : 'Campaign completion metrics could not be loaded.');
+      if (routeVersion.current === version) setConfirmationError(errorMessage(error, 'Campaign completion metrics could not be loaded.'));
     } finally {
       if (routeVersion.current === version) setIsLoadingMetrics(false);
     }
@@ -546,7 +565,7 @@ export function useCampaignDetails(id: string | undefined) {
     } catch (error) {
       handleAuthError(error);
       if (routeVersion.current === version) {
-        const message = error instanceof Error ? error.message : 'Campaign status could not be updated.';
+        const message = errorMessage(error, 'Campaign status could not be updated.');
         if (confirmationAction) setConfirmationError(message);
         else setActionMessage(message);
       }
@@ -680,7 +699,7 @@ export function useCampaignDetails(id: string | undefined) {
       setSelectedMatrixAssignments(result.selection);
       setMatrixMessage(result.unmet.length ? `Minimum could not be reached: ${result.unmet.join(', ')}.` : 'Requested peer-review minimum reached where eligible. Self-evaluations are not counted.');
     } catch (error) {
-      setMatrixMessage(error instanceof Error ? error.message : 'Invalid review minimum.');
+      setMatrixMessage(errorMessage(error, 'Invalid review minimum.'));
     }
   }
 
@@ -717,6 +736,47 @@ export function useCampaignDetails(id: string | undefined) {
     setSelfMessage('');
   }
 
+  type SetupPart = 'campaign' | 'rules' | 'matrix' | 'self';
+  /**
+   * Reloads the given parts of the campaign setup after a save changed them on the server, and makes
+   * them the new saved state. Returns the reloaded campaign, or null when the user has moved on.
+   */
+  async function refreshSetup(campaignId: string, parts: SetupPart[], version: number): Promise<Campaign | null> {
+    const signal = new AbortController().signal;
+    const [loadedCampaign, rules, matrix, self] = await Promise.all([
+      parts.includes('campaign') ? fetchCampaign(getAccessTokenSilently, campaignId, signal) : null,
+      parts.includes('rules') ? fetchCampaignEvaluationRules(getAccessTokenSilently, campaignId, signal) : null,
+      parts.includes('matrix') ? fetchCampaignEvaluationMatrix(getAccessTokenSilently, campaignId, signal) : null,
+      parts.includes('self') ? fetchCampaignSelfEvaluations(getAccessTokenSilently, campaignId, signal) : null,
+    ]);
+    if (routeVersion.current !== version) return null;
+    if (loadedCampaign) setCampaign(loadedCampaign);
+    if (rules) {
+      setEvaluationRules(rules);
+      savedRules.current = rules;
+      if (!hasRuleChanges) setSelectedRuleFormIds(getRuleFormMap(rules));
+    }
+    if (matrix) {
+      setEvaluationMatrix(matrix);
+      savedMatrix.current = matrix;
+      setSelectedMatrixAssignments(getMatrixAssignmentMap(matrix));
+    }
+    if (self) {
+      setSelfEvaluations(self);
+      savedSelf.current = self;
+      setSelectedSelfForms(selfFormMap(self));
+    }
+    return loadedCampaign ?? campaign;
+  }
+
+  /** A save succeeded but the follow-up refresh failed: say so without making the save look failed. */
+  function refreshFailed(error: unknown, version: number, show: (message: string) => void, message: string) {
+    handleAuthError(error);
+    if (routeVersion.current === version) show(message);
+  }
+
+  const returnedToDraft = (before: Campaign, after: Campaign | null) => before.status === 'scheduled' && after?.status === 'draft';
+
   async function handleUpdateSelfForms() {
     if (id === undefined || isSavingSelf || isSavingRules || isSavingMatrix || isSavingGroups || isIssuingPlanned ||
         !hasSelfChanges || !canManageCampaigns || !campaign || campaign.isArchived || campaign.status === 'closed') return;
@@ -724,10 +784,7 @@ export function useCampaignDetails(id: string | undefined) {
       setSelfMessage('Wait for matrix and group changes to save, or discard them, before self-evaluations can save automatically.');
       return;
     }
-    const version = routeVersion.current;
-    setIsSavingSelf(true);
-    setSelfMessage('');
-    try {
+    await runSetupAction(setIsSavingSelf, setSelfMessage, 'Self-evaluations could not be saved.', async (version) => {
       const saved = await updateCampaignSelfEvaluations(getAccessTokenSilently, id, selfEvaluations.participants
         .map((person) => ({ employeeId: person.employeeId, formId: selectedSelfForms[person.employeeId] ?? null })));
       if (routeVersion.current !== version) return;
@@ -737,31 +794,13 @@ export function useCampaignDetails(id: string | undefined) {
       notifySuccess('Self-evaluation questionnaires saved automatically.');
       setConfigurationFeedback(null);
       try {
-        const controller = new AbortController();
-        const [loadedMatrix, loadedCampaign, loadedRules] = await Promise.all([
-          fetchCampaignEvaluationMatrix(getAccessTokenSilently, id, controller.signal),
-          fetchCampaign(getAccessTokenSilently, id, controller.signal),
-          fetchCampaignEvaluationRules(getAccessTokenSilently, id, controller.signal),
-        ]);
-        if (routeVersion.current !== version) return;
-        setEvaluationMatrix(loadedMatrix);
-        savedMatrix.current = loadedMatrix;
-        setSelectedMatrixAssignments(getMatrixAssignmentMap(loadedMatrix));
-        setCampaign(loadedCampaign);
-        if (campaign.status === 'scheduled' && loadedCampaign.status === 'draft') notifySuccess('Self-evaluations saved automatically. Campaign returned to Draft because the scheduled setup is incomplete.');
-        setEvaluationRules(loadedRules);
-        savedRules.current = loadedRules;
-        if (!hasRuleChanges) setSelectedRuleFormIds(getRuleFormMap(loadedRules));
+        if (returnedToDraft(campaign, await refreshSetup(id, ['matrix', 'campaign', 'rules'], version))) {
+          notifySuccess('Self-evaluations saved automatically. Campaign returned to Draft because the scheduled setup is incomplete.');
+        }
       } catch (error) {
-        handleAuthError(error);
-        if (routeVersion.current === version) setSelfMessage('Self-evaluation forms saved, but assignment status could not be refreshed.');
+        refreshFailed(error, version, setSelfMessage, 'Self-evaluation forms saved, but assignment status could not be refreshed.');
       }
-    } catch (error) {
-      handleAuthError(error);
-      if (routeVersion.current === version) setSelfMessage(error instanceof Error ? error.message : 'Self-evaluations could not be saved.');
-    } finally {
-      if (routeVersion.current === version) setIsSavingSelf(false);
-    }
+    });
   }
 
   function activateRuleForm(
@@ -784,64 +823,30 @@ export function useCampaignDetails(id: string | undefined) {
       setGroupsMessage('Save or discard form-rule, self-evaluation and matrix changes before saving groups.');
       return false;
     }
-    const version = routeVersion.current;
-    const previousStatus = campaign?.status;
     const removedCount = campaignGroups.assignedGroupIds.filter((groupId) => !selectedGroupIds.includes(groupId)).length;
-    setIsSavingGroups(true);
-    setGroupsMessage('');
-    try {
-      const saved = await updateCampaignGroups(getAccessTokenSilently, id, selectedGroupIds);
-      if (routeVersion.current !== version) return false;
-      setCampaignGroups(saved);
-      setSelectedGroupIds(saved.assignedGroupIds);
-      const controller = new AbortController();
-      let loadedRules: CampaignEvaluationRules;
-      let loadedMatrix: CampaignEvaluationMatrix;
-      let loadedSelf: CampaignSelfEvaluations;
-      let loadedCampaign: Campaign;
+    let saved = false;
+    await runSetupAction(setIsSavingGroups, setGroupsMessage, 'Campaign groups could not be updated.', async (version) => {
+      const groups = await updateCampaignGroups(getAccessTokenSilently, id, selectedGroupIds);
+      if (routeVersion.current !== version) return;
+      setCampaignGroups(groups);
+      setSelectedGroupIds(groups.assignedGroupIds);
+      saved = true;
+      let loaded: Campaign | null;
       try {
-        [loadedRules, loadedMatrix, loadedSelf, loadedCampaign] = await Promise.all([
-          fetchCampaignEvaluationRules(getAccessTokenSilently, id, controller.signal),
-          fetchCampaignEvaluationMatrix(getAccessTokenSilently, id, controller.signal),
-          fetchCampaignSelfEvaluations(getAccessTokenSilently, id, controller.signal),
-          fetchCampaign(getAccessTokenSilently, id, controller.signal),
-        ]);
-      } catch (refreshError) {
-        handleAuthError(refreshError);
-        if (routeVersion.current === version) setGroupsMessage('Groups were saved, but campaign details could not be refreshed. Reload to see the latest status and assignments.');
-        return true;
+        loaded = await refreshSetup(id, ['rules', 'matrix', 'self', 'campaign'], version);
+      } catch (error) {
+        refreshFailed(error, version, setGroupsMessage, 'Groups were saved, but campaign details could not be refreshed. Reload to see the latest status and assignments.');
+        return;
       }
-      if (routeVersion.current !== version) return false;
-      setEvaluationRules(loadedRules);
-      savedRules.current = loadedRules;
-      setEvaluationMatrix(loadedMatrix);
-      savedMatrix.current = loadedMatrix;
-      setSelfEvaluations(loadedSelf);
-      savedSelf.current = loadedSelf;
-      setSelectedSelfForms(selfFormMap(loadedSelf));
-      setSelectedRuleFormIds(getRuleFormMap(loadedRules));
-      setSelectedMatrixAssignments(getMatrixAssignmentMap(loadedMatrix));
-      setCampaign(loadedCampaign);
-      notifySuccess(previousStatus === 'scheduled' && loadedCampaign.status === 'draft'
+      if (!loaded) return;
+      notifySuccess(returnedToDraft(campaign, loaded)
         ? 'Groups saved. Campaign returned to Draft because the scheduled setup is incomplete.'
-        : removedCount && previousStatus !== 'active'
+        : removedCount && campaign.status !== 'active'
           ? `${removedCount} campaign ${removedCount === 1 ? 'group' : 'groups'} removed with dependent configuration. Shared participants and eligible planned assignments were retained.`
           : 'Campaign groups saved automatically.');
       setConfigurationFeedback(null);
-      return true;
-    } catch (error) {
-      handleAuthError(error);
-      if (routeVersion.current === version) {
-        setGroupsMessage(
-          error instanceof Error
-            ? error.message
-            : 'Campaign groups could not be updated.',
-        );
-      }
-      return false;
-    } finally {
-      if (routeVersion.current === version) setIsSavingGroups(false);
-    }
+    });
+    return saved;
   }
 
   async function handleUpdateRules() {
@@ -851,24 +856,12 @@ export function useCampaignDetails(id: string | undefined) {
       setRulesMessage('Wait for matrix and group changes to save, or discard them, before questionnaires can save automatically.');
       return;
     }
-    const version = routeVersion.current;
-    setIsSavingRules(true);
-    setRulesMessage('');
-    try {
-      const rulesToSave = evaluationRules.groups.flatMap((group) =>
-        group.rolePairs.flatMap((pair) => {
-          const formId = selectedRuleFormIds[
-            getRuleKey(group.groupId, pair.evaluatorRoleId, pair.evaluateeRoleId)
-          ];
-          if (formId === null || formId === undefined) return [];
-          return [{
-            companyGroupId: group.groupId,
-            evaluatorRoleId: pair.evaluatorRoleId,
-            evaluateeRoleId: pair.evaluateeRoleId,
-            formId,
-          }];
-        }),
-      );
+    await runSetupAction(setIsSavingRules, setRulesMessage, 'Campaign form rules could not be updated.', async (version) => {
+      const rulesToSave = evaluationRules.groups.flatMap((group) => group.rolePairs.flatMap((pair) => {
+        const formId = selectedRuleFormIds[getRuleKey(group.groupId, pair.evaluatorRoleId, pair.evaluateeRoleId)];
+        return formId === null || formId === undefined ? []
+          : [{ companyGroupId: group.groupId, evaluatorRoleId: pair.evaluatorRoleId, evaluateeRoleId: pair.evaluateeRoleId, formId }];
+      }));
       const saved = await updateCampaignEvaluationRules(getAccessTokenSilently, id, rulesToSave);
       if (routeVersion.current !== version) return;
       setEvaluationRules(saved);
@@ -877,33 +870,13 @@ export function useCampaignDetails(id: string | undefined) {
       notifySuccess('Questionnaire assignments saved automatically.');
       setConfigurationFeedback(null);
       try {
-        const controller = new AbortController();
-        const [loadedMatrix, loadedCampaign] = await Promise.all([
-          fetchCampaignEvaluationMatrix(getAccessTokenSilently, id, controller.signal),
-          fetchCampaign(getAccessTokenSilently, id, controller.signal),
-        ]);
-        if (routeVersion.current !== version) return;
-        setEvaluationMatrix(loadedMatrix);
-        savedMatrix.current = loadedMatrix;
-        setSelectedMatrixAssignments(getMatrixAssignmentMap(loadedMatrix));
-        setCampaign(loadedCampaign);
-        if (campaign.status === 'scheduled' && loadedCampaign.status === 'draft') notifySuccess('Questionnaires saved automatically. Campaign returned to Draft because the scheduled setup is incomplete.');
+        if (returnedToDraft(campaign, await refreshSetup(id, ['matrix', 'campaign'], version))) {
+          notifySuccess('Questionnaires saved automatically. Campaign returned to Draft because the scheduled setup is incomplete.');
+        }
       } catch (error) {
-        handleAuthError(error);
-        if (routeVersion.current === version) setRulesMessage('Questionnaires were saved, but assignment status could not be refreshed. Reload before making further changes.');
+        refreshFailed(error, version, setRulesMessage, 'Questionnaires were saved, but assignment status could not be refreshed. Reload before making further changes.');
       }
-    } catch (error) {
-      handleAuthError(error);
-      if (routeVersion.current === version) {
-        setRulesMessage(
-          error instanceof Error
-            ? error.message
-            : 'Campaign form rules could not be updated.',
-        );
-      }
-    } finally {
-      if (routeVersion.current === version) setIsSavingRules(false);
-    }
+    });
   }
 
   async function handleUpdateMatrix() {
@@ -913,66 +886,23 @@ export function useCampaignDetails(id: string | undefined) {
       setMatrixSaveError('Save or discard group and self-evaluation changes before the matrix can save automatically.');
       return;
     }
-    const version = routeVersion.current;
-    setIsSavingMatrix(true);
     setMatrixMessage('');
-    setMatrixSaveError('');
-    try {
-      const assignmentsToSave = evaluationMatrix.groups.flatMap((group) =>
-        group.employees.flatMap((evaluator) =>
-          group.employees.flatMap((evaluatee) => {
-            const key = getMatrixKey(group.groupId, evaluator.id, evaluatee.id);
-            if (!(selectedMatrixAssignments[key] ?? false)) return [];
-            return [{
-              companyGroupId: group.groupId,
-              evaluatorId: evaluator.id,
-              evaluateeId: evaluatee.id,
-            }];
-          }),
-        ),
-      );
+    await runSetupAction(setIsSavingMatrix, setMatrixSaveError, 'Campaign evaluation matrix could not be updated.', async (version) => {
+      const assignmentsToSave = evaluationMatrix.groups.flatMap((group) => group.employees.flatMap((evaluator) =>
+        group.employees.flatMap((evaluatee) => selectedMatrixAssignments[getMatrixKey(group.groupId, evaluator.id, evaluatee.id)]
+          ? [{ companyGroupId: group.groupId, evaluatorId: evaluator.id, evaluateeId: evaluatee.id }] : [])));
       const saved = await updateCampaignEvaluationMatrix(getAccessTokenSilently, id, assignmentsToSave);
       if (routeVersion.current !== version) return;
       setEvaluationMatrix({ groups: saved.groups, issuanceErrors: saved.issuanceErrors });
       savedMatrix.current = saved;
       setSelectedMatrixAssignments(getMatrixAssignmentMap(saved));
-      const controller = new AbortController();
       try {
-        const [loadedMatrix, loadedSelf, loadedCampaign, loadedRules] = await Promise.all([
-          fetchCampaignEvaluationMatrix(getAccessTokenSilently, id, controller.signal),
-          fetchCampaignSelfEvaluations(getAccessTokenSilently, id, controller.signal),
-          fetchCampaign(getAccessTokenSilently, id, controller.signal),
-          fetchCampaignEvaluationRules(getAccessTokenSilently, id, controller.signal),
-        ]);
-        if (routeVersion.current !== version) return;
-        setEvaluationMatrix(loadedMatrix);
-        savedMatrix.current = loadedMatrix;
-        setSelectedMatrixAssignments(getMatrixAssignmentMap(loadedMatrix));
-        setSelfEvaluations(loadedSelf);
-        savedSelf.current = loadedSelf;
-        setSelectedSelfForms(selfFormMap(loadedSelf));
-        setCampaign(loadedCampaign);
-        setEvaluationRules(loadedRules);
-        savedRules.current = loadedRules;
-        if (!hasRuleChanges) setSelectedRuleFormIds(getRuleFormMap(loadedRules));
+        await refreshSetup(id, ['matrix', 'self', 'campaign', 'rules'], version);
       } catch (error) {
-        handleAuthError(error);
-        if (routeVersion.current === version) setMatrixSaveError('Matrix saved, but the latest assignment details could not be refreshed. Reload before making further changes.');
+        refreshFailed(error, version, setMatrixSaveError, 'Matrix saved, but the latest assignment details could not be refreshed. Reload before making further changes.');
       }
-      if (routeVersion.current !== version) return;
-      setConfigurationFeedback(null);
-    } catch (error) {
-      handleAuthError(error);
-      if (routeVersion.current === version) {
-        setMatrixSaveError(
-          error instanceof Error
-            ? error.message
-            : 'Campaign evaluation matrix could not be updated.',
-        );
-      }
-    } finally {
-      if (routeVersion.current === version) setIsSavingMatrix(false);
-    }
+      if (routeVersion.current === version) setConfigurationFeedback(null);
+    });
   }
 
   async function handleIssuePlanned() {
@@ -982,37 +912,19 @@ export function useCampaignDetails(id: string | undefined) {
       setIssuanceMessage('Save or discard staged setup changes before issuing planned evaluations.');
       return;
     }
-    const version = routeVersion.current;
-    setIsIssuingPlanned(true);
-    setIssuanceMessage('');
-    try {
+    await runSetupAction(setIsIssuingPlanned, setIssuanceMessage, 'Planned evaluations could not be issued.', async (version) => {
       const issued = await issueCampaignPlannedEvaluations(getAccessTokenSilently, id);
       if (routeVersion.current !== version) return;
       setEvaluationMatrix(issued);
       savedMatrix.current = issued;
       setSelectedMatrixAssignments(getMatrixAssignmentMap(issued));
       notifySuccess('Planned evaluations issued');
-      const controller = new AbortController();
       try {
-        const [loadedCampaign, loadedRules] = await Promise.all([
-          fetchCampaign(getAccessTokenSilently, id, controller.signal),
-          fetchCampaignEvaluationRules(getAccessTokenSilently, id, controller.signal),
-        ]);
-        if (routeVersion.current !== version) return;
-        setCampaign(loadedCampaign);
-        setEvaluationRules(loadedRules);
-        savedRules.current = loadedRules;
-        setSelectedRuleFormIds(getRuleFormMap(loadedRules));
+        await refreshSetup(id, ['campaign', 'rules'], version);
       } catch (error) {
-        handleAuthError(error);
-        if (routeVersion.current === version) toast.warning('Evaluations were issued, but the latest campaign details couldn’t refresh. Reload to see them.');
+        refreshFailed(error, version, toast.warning, 'Evaluations were issued, but the latest campaign details couldn’t refresh. Reload to see them.');
       }
-    } catch (error) {
-      handleAuthError(error);
-      if (routeVersion.current === version) setIssuanceMessage(error instanceof Error ? error.message : 'Planned evaluations could not be issued.');
-    } finally {
-      if (routeVersion.current === version) setIsIssuingPlanned(false);
-    }
+    });
   }
 
   async function handleUpdateCampaign(event: FormEvent<HTMLFormElement>) {
@@ -1040,28 +952,14 @@ export function useCampaignDetails(id: string | undefined) {
       notifySuccess('Campaign details saved');
       setConfigurationFeedback(null);
       try {
-        const controller = new AbortController();
-        const [loadedMatrix, loadedSelf] = await Promise.all([
-          fetchCampaignEvaluationMatrix(getAccessTokenSilently, campaign.id, controller.signal),
-          fetchCampaignSelfEvaluations(getAccessTokenSilently, campaign.id, controller.signal),
-        ]);
-        if (routeVersion.current !== version) return;
-        setEvaluationMatrix(loadedMatrix);
-        setSelectedMatrixAssignments(getMatrixAssignmentMap(loadedMatrix));
-        setSelfEvaluations(loadedSelf);
-        setSelectedSelfForms(selfFormMap(loadedSelf));
+        await refreshSetup(campaign.id, ['matrix', 'self'], version);
       } catch (error) {
-        handleAuthError(error);
-        if (routeVersion.current === version) toast.warning('Campaign updated, but assignments couldn’t refresh. Reload to see their current status.');
+        refreshFailed(error, version, toast.warning, 'Campaign updated, but assignments couldn’t refresh. Reload to see their current status.');
       }
     } catch (error) {
       handleAuthError(error);
       if (routeVersion.current === version)
-        setSaveMessage(
-          error instanceof Error
-            ? error.message
-            : 'Campaign could not be updated.',
-        );
+        setSaveMessage(errorMessage(error, 'Campaign could not be updated.'));
     } finally {
       if (routeVersion.current === version) {
         saving.current = false;

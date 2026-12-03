@@ -6,6 +6,7 @@ import InlineMessage from '../../components/feedback/InlineMessage';
 import { useConfirm } from '../../components/feedback/feedback-context';
 import Modal from '../../components/Modal';
 import Pending from '../../components/feedback/Pending';
+import { errorMessage } from '../../app/errors';
 
 type Mapping = number | 'create' | null;
 
@@ -47,7 +48,7 @@ export default function AIFormModal({ sections, canManageSections, getAccessToke
       setGenerated(draft);
       setMappings(draft.sections.map((item) => item.section_id));
     } catch (cause) {
-      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Generation failed. Please retry.');
+      if (!controller.signal.aborted) setError(errorMessage(cause, 'Generation failed. Please retry.'));
     } finally {
       if (!controller.signal.aborted) setPending(false);
       if (activeRequest.current === controller) activeRequest.current = null;
@@ -60,7 +61,7 @@ export default function AIFormModal({ sections, canManageSections, getAccessToke
     try {
       await onImport(generated, mappings as Array<number | 'create'>);
       onClose();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not import the draft.'); }
+    } catch (cause) { setError(errorMessage(cause, 'Could not import the draft.')); }
     finally { setImporting(false); }
   }
 

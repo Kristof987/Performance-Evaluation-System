@@ -4,6 +4,7 @@ import type {
   CampaignFormValues,
 } from './campaign.types';
 import { defaultDateSettings, formatDateTime } from '../../app/dates';
+import { errorMessage } from '../../app/errors';
 export const emptyCampaignForm: CampaignFormValues = {
   name: '',
   description: '',
@@ -49,7 +50,7 @@ export function validateCampaignTimes(form: CampaignFormValues): string {
     if (end && end <= start) return 'End time must be later than the start time.';
     return '';
   } catch (error) {
-    return error instanceof Error ? error.message : 'Enter a valid Budapest date and time.';
+    return errorMessage(error, 'Enter a valid Budapest date and time.');
   }
 }
 

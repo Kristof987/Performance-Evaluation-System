@@ -19,6 +19,7 @@ import {
   type CampaignEmailOverview,
   type ReminderRecipient,
 } from './campaignEmails.api';
+import { errorMessage } from '../../app/errors';
 
 type Audience = 'everyone' | 'not_started' | 'in_progress';
 
@@ -64,7 +65,7 @@ function ReminderDialog({ campaignId, onClose, onSent }: {
       if (result.failed) parts.push(`${result.failed} couldn’t be delivered`);
       onSent(`Reminder emails: ${parts.join(', ')}`, result.failed > 0);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Reminder emails could not be sent.');
+      setError(errorMessage(cause, 'Reminder emails could not be sent.'));
       setSending(false);
     }
   }
@@ -138,7 +139,7 @@ export default function CampaignEmails({ campaignId, isActive, hasEndDate }: { c
       setData(await action());
       toast.success(success);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Campaign emails could not be updated.');
+      setError(errorMessage(cause, 'Campaign emails could not be updated.'));
     } finally {
       setBusy(false);
     }

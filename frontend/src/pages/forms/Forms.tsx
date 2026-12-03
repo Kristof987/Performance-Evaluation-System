@@ -18,6 +18,7 @@ import { moveFormItem, type DropPosition, type MovingItem } from './form-order';
 import Pending from '../../components/feedback/Pending';
 import LoadingState from '../../components/feedback/LoadingState';
 import { RatingChoices } from './QuestionnaireChoices';
+import { errorMessage } from '../../app/errors';
 
 type Mode = 'forms' | 'templates';
 type Selected = { type: 'question'; id: string } | { type: 'section'; id: number } | null;
@@ -168,7 +169,7 @@ export default function Forms() {
       if (!controller.signal.aborted) { setForms((current) => [...current.filter((item) => !data.some((loaded) => loaded.id === item.id)), ...data]); setFormsError(''); }
     }).catch((error: unknown) => {
       handleAccessError(error);
-      if (!controller.signal.aborted) setFormsError(error instanceof Error ? error.message : 'Forms could not be loaded.');
+      if (!controller.signal.aborted) setFormsError(errorMessage(error, 'Forms could not be loaded.'));
     }).finally(() => { if (!controller.signal.aborted) setFormsLoading(false); });
     return () => controller.abort();
   }, [formLoadAttempt, getAccessTokenSilently]);
@@ -178,7 +179,7 @@ export default function Forms() {
       if (!controller.signal.aborted) { setTemplates((current) => [...current.filter((item) => !items.some((loaded) => loaded.id === item.id)), ...items]); setTemplatesError(''); }
     }).catch((error: unknown) => {
       handleAccessError(error);
-      if (!controller.signal.aborted) setTemplatesError(error instanceof Error ? error.message : 'Templates could not be loaded.');
+      if (!controller.signal.aborted) setTemplatesError(errorMessage(error, 'Templates could not be loaded.'));
     }).finally(() => { if (!controller.signal.aborted) setTemplatesLoading(false); });
     return () => controller.abort();
   }, [templateLoadAttempt, getAccessTokenSilently]);
@@ -189,7 +190,7 @@ export default function Forms() {
       if (!controller.signal.aborted) setSections((current) => [...items.filter((item) => !current.some((section) => section.id === item.id)), ...current].sort((a, b) => a.name.localeCompare(b.name)));
     }).catch((error: unknown) => {
       handleAccessError(error);
-      if (!controller.signal.aborted) setSectionError(error instanceof Error ? error.message : 'Sections could not be loaded.');
+      if (!controller.signal.aborted) setSectionError(errorMessage(error, 'Sections could not be loaded.'));
     });
     return () => controller.abort();
   }, [getAccessTokenSilently]);
@@ -314,7 +315,7 @@ export default function Forms() {
       setMode('forms'); choose(item); setMessage(''); setCreateTemplateId(null); setCreateOpen(false);
       toast.success(`“${item.name}” created`);
       requestAnimationFrame(() => editorNameInput.current?.focus());
-    } catch (error) { handleAccessError(error); setCreateError(`${error instanceof Error ? error.message : 'Form creation could not be confirmed.'} Check Your forms before retrying if the request timed out.`); }
+    } catch (error) { handleAccessError(error); setCreateError(`${errorMessage(error, 'Form creation could not be confirmed.')} Check Your forms before retrying if the request timed out.`); }
     finally { createRequestPending.current = false; setCreatePending(false); }
   }
   function changeMode(nextMode: Mode) {
@@ -375,7 +376,7 @@ export default function Forms() {
       if (auto && selectedId !== null) setSaved(copy(sent));
       else { choose(savedItem); toast.success(`“${savedItem.name}” saved`); }
       return true;
-    } catch (error) { handleAccessError(error); setFailedDraft(JSON.stringify(sent)); setMessage(error instanceof Error ? error.message : 'Save failed.'); return false; }
+    } catch (error) { handleAccessError(error); setFailedDraft(JSON.stringify(sent)); setMessage(errorMessage(error, 'Save failed.')); return false; }
     finally { saveRequestPending.current = false; setSaving(false); }
   }
   async function saveAndContinue() {
@@ -404,7 +405,7 @@ export default function Forms() {
       if (builder) { setBuilderSectionName(null); appendSection(item.id); }
       else { setSectionName(''); setEditingSection(null); toast.success(editing ? `Section renamed to “${item.name}”` : `Section “${item.name}” created`); }
       return true;
-    } catch (error) { handleAccessError(error); (builder ? setBuilderSectionError : setSectionError)(error instanceof Error ? error.message : 'Section save failed.'); return false; }
+    } catch (error) { handleAccessError(error); (builder ? setBuilderSectionError : setSectionError)(errorMessage(error, 'Section save failed.')); return false; }
     finally { sectionRequestPending.current = false; setSectionPending(false); }
   }
   async function archiveSection(item: Section) {
@@ -416,7 +417,7 @@ export default function Forms() {
       setSections((items) => items.map((section) => section.id === updated.id ? updated : section));
       setEditingSection((current) => current?.id === updated.id ? updated : current);
       toast.success(updated.is_archived ? `Section “${updated.name}” archived` : `Section “${updated.name}” restored`);
-    } catch (error) { handleAccessError(error); setSectionError(error instanceof Error ? error.message : 'Section update failed.'); }
+    } catch (error) { handleAccessError(error); setSectionError(errorMessage(error, 'Section update failed.')); }
     finally { sectionRequestPending.current = false; setSectionPending(false); }
   }
   function closeEditor() {
@@ -457,7 +458,7 @@ export default function Forms() {
       closeEditor();
     } catch (error) {
       handleAccessError(error);
-      setMessage(error instanceof Error ? error.message : 'The item could not be removed.');
+      setMessage(errorMessage(error, 'The item could not be removed.'));
     } finally {
       setRemoving(false);
     }
@@ -473,7 +474,7 @@ export default function Forms() {
       toast.success(`“${restored.name}” restored`);
     } catch (error) {
       handleAccessError(error);
-      setMessage(error instanceof Error ? error.message : 'The form could not be restored.');
+      setMessage(errorMessage(error, 'The form could not be restored.'));
     } finally {
       setRemoving(false);
     }

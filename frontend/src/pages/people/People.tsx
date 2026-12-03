@@ -49,6 +49,7 @@ import './people.css';
 import Pending from '../../components/feedback/Pending';
 import LoadingState from '../../components/feedback/LoadingState';
 import { useDates } from '../../app/dates';
+import { errorMessage } from '../../app/errors';
 
 type SortKey = 'name' | 'role' | 'groups' | 'status' | 'signIn';
 
@@ -1136,9 +1137,7 @@ export default function People() {
       setGroupForm(emptyGroupForm);
     } catch (error) {
       handleAccessError(error);
-      setGroupFormMessage(
-        error instanceof Error ? error.message : 'Group could not be saved.',
-      );
+      setGroupFormMessage(errorMessage(error, 'Group could not be saved.'));
     } finally {
       setIsSavingGroup(false);
     }
@@ -1163,9 +1162,7 @@ export default function People() {
       setGroupMemberSearch('');
     } catch (error) {
       handleAccessError(error);
-      setGroupMemberMessage(
-        error instanceof Error ? error.message : 'Employee could not be added to the group.',
-      );
+      setGroupMemberMessage(errorMessage(error, 'Employee could not be added to the group.'));
     } finally {
       setIsAddingGroupMember(false);
     }
@@ -1194,11 +1191,7 @@ export default function People() {
       setGroupMemberSearch('');
     } catch (error) {
       handleAccessError(error);
-      setGroupMemberMessage(
-        error instanceof Error
-          ? error.message
-          : 'Employee could not be removed from the group.',
-      );
+      setGroupMemberMessage(errorMessage(error, 'Employee could not be removed from the group.'));
     } finally {
       setRemovingGroupMemberId(null);
     }
@@ -1237,9 +1230,7 @@ export default function People() {
       setEditingGroupId(null);
     } catch (error) {
       handleAccessError(error);
-      setGroupImportMessage(
-        error instanceof Error ? error.message : 'Groups could not be imported.',
-      );
+      setGroupImportMessage(errorMessage(error, 'Groups could not be imported.'));
     } finally {
       setIsImportingGroups(false);
     }
@@ -1350,9 +1341,7 @@ export default function People() {
       setIsEmployeeModalOpen(false);
     } catch (error) {
       handleAccessError(error);
-      setEmployeeFormMessage(
-        error instanceof Error ? error.message : 'Employee could not be saved.',
-      );
+      setEmployeeFormMessage(errorMessage(error, 'Employee could not be saved.'));
     } finally {
       setIsSavingEmployee(false);
     }
@@ -1371,7 +1360,7 @@ export default function People() {
       applyCompanyRoleUsage(await fetchCompanyRoles(getAccessTokenSilently));
     } catch (error) {
       handleAccessError(error);
-      setCompanyRoleMessage(error instanceof Error ? error.message : 'Company roles could not be loaded.');
+      setCompanyRoleMessage(errorMessage(error, 'Company roles could not be loaded.'));
     }
   }
 
@@ -1396,7 +1385,7 @@ export default function People() {
       toast.success(archive ? `“${role.name}” archived` : `“${role.name}” deleted`);
     } catch (error) {
       handleAccessError(error);
-      setCompanyRoleMessage(error instanceof Error ? error.message : 'The company role could not be removed.');
+      setCompanyRoleMessage(errorMessage(error, 'The company role could not be removed.'));
     } finally {
       setRemovingCompanyRoleId(null);
     }
@@ -1422,7 +1411,7 @@ export default function People() {
     } catch (error) {
       handleAccessError(error);
       setSystemRoleMessage({ employeeId: employee.id,
-        text: error instanceof Error ? error.message : 'The system role could not be changed.' });
+        text: errorMessage(error, 'The system role could not be changed.') });
     } finally {
       setIsSavingSystemRole(false);
     }
@@ -1440,7 +1429,7 @@ export default function People() {
     } catch (error) {
       handleAccessError(error);
       setInvitationMessage({ employeeId: employee.id,
-        text: error instanceof Error ? error.message : 'The invitation could not be sent.' });
+        text: errorMessage(error, 'The invitation could not be sent.') });
     } finally {
       setIsSendingInvitation(false);
     }
@@ -1483,9 +1472,7 @@ export default function People() {
       setEditingEmployeeId(null);
     } catch (error) {
       handleAccessError(error);
-      setEmployeeImportMessage(
-        error instanceof Error ? error.message : 'Employees could not be imported.',
-      );
+      setEmployeeImportMessage(errorMessage(error, 'Employees could not be imported.'));
     } finally {
       setIsImportingEmployees(false);
     }

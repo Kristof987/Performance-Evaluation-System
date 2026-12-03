@@ -11,6 +11,7 @@ import {
   fetchSecuritySettings, requestPasswordReset,
   type SecuritySettings as SecurityData,
 } from '../settings.api';
+import { errorMessage } from '../../../app/errors';
 
 export default function SecuritySettings() {
   const toast = useToast();
@@ -30,7 +31,7 @@ export default function SecuritySettings() {
       const result = await requestPasswordReset(getAccessToken);
       toast.success(result.message.replace(/\.$/, ''));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Security request failed. Try again.');
+      setError(errorMessage(cause, 'Security request failed. Try again.'));
     } finally {
       setPending(false);
     }

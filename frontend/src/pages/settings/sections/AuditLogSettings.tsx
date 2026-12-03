@@ -5,6 +5,7 @@ import { useDates } from '../../../app/dates';
 import { fetchAuditLog, type AuditCategory } from '../workspace.api';
 import LoadError from '../../../components/feedback/LoadError';
 import LoadingState from '../../../components/feedback/LoadingState';
+import { errorMessage } from '../../../app/errors';
 
 const PAGE_SIZE = 50;
 
@@ -39,7 +40,7 @@ export default function AuditLogSettings() {
       const result = await fetchAuditLog(getAccessToken, { category, offset: entries.length, limit: PAGE_SIZE });
       setData({ entries: [...entries, ...result.entries], has_more: result.has_more });
     } catch (cause) {
-      setMoreError(cause instanceof Error ? cause.message : 'More entries could not load.');
+      setMoreError(errorMessage(cause, 'More entries could not load.'));
     } finally {
       setLoadingMore(false);
     }

@@ -8,6 +8,7 @@ import InlineMessage from '../../../components/feedback/InlineMessage';
 import LoadError from '../../../components/feedback/LoadError';
 import { useToast } from '../../../components/feedback/feedback-context';
 import LoadingState from '../../../components/feedback/LoadingState';
+import { errorMessage } from '../../../app/errors';
 
 type Draft = { days: number[]; launch: boolean };
 
@@ -47,7 +48,7 @@ export default function EmailReminderSettings() {
       setDraft({ days: result.default_reminder_days, launch: result.default_launch_email });
       toast.success('Default reminders saved. Campaigns without their own reminders use them right away');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Email reminder settings could not be saved.');
+      setError(errorMessage(cause, 'Email reminder settings could not be saved.'));
     } finally {
       setSaving(false);
     }

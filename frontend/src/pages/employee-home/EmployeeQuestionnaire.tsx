@@ -15,6 +15,7 @@ import InlineMessage from '../../components/feedback/InlineMessage';
 import { useConfirm, useToast } from '../../components/feedback/feedback-context';
 import Pending from '../../components/feedback/Pending';
 import LoadingState from '../../components/feedback/LoadingState';
+import { errorMessage } from '../../app/errors';
 
 type AnswerValue = QuestionnaireAnswer['value'];
 type SaveState = 'idle' | 'saved' | 'failed';
@@ -118,7 +119,7 @@ export default function EmployeeQuestionnaire() {
       .then((result) => { if (!controller.signal.aborted && requestVersion.current === version) { setQuestionnaire(result); setAnswers(evaluationAvailable(result.evaluation) ? result.answers : []); } })
       .catch((cause: unknown) => {
         if (cause instanceof ApiAccessError && cause.status === 401) retryAuth0();
-        if (!controller.signal.aborted && requestVersion.current === version) setError(cause instanceof Error ? cause.message : 'Questionnaire could not be loaded.');
+        if (!controller.signal.aborted && requestVersion.current === version) setError(errorMessage(cause, 'Questionnaire could not be loaded.'));
       });
     return () => { controller.abort(); requestVersion.current++; };
   }, [userId, evaluationId, getAccessToken]);
@@ -189,7 +190,7 @@ export default function EmployeeQuestionnaire() {
         setDirty(false);
       }
       setSaveState('failed');
-      setError(cause instanceof Error ? cause.message : 'Questionnaire could not be saved.');
+      setError(errorMessage(cause, 'Questionnaire could not be saved.'));
     } finally {
       if (requestVersion.current === version) setSaving(false);
     }

@@ -8,6 +8,7 @@ import Pending from '../../../components/feedback/Pending';
 import {
   deleteProfilePhoto, PROFILE_PHOTO_MAX_BYTES, PROFILE_PHOTO_TYPES, uploadProfilePhoto,
 } from '../settings.api';
+import { errorMessage } from '../../../app/errors';
 
 export default function ProfilePhoto({ name, employeeId, initialPhoto }: {
   name: string; employeeId: number | null; initialPhoto: string | null;
@@ -47,7 +48,7 @@ export default function ProfilePhoto({ name, employeeId, initialPhoto }: {
       setFile(null);
       toast.success(action === 'upload' ? 'Profile photo updated' : 'Profile photo removed');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The photo could not be saved.');
+      setError(errorMessage(cause, 'The photo could not be saved.'));
     } finally {
       setBusy(null);
     }

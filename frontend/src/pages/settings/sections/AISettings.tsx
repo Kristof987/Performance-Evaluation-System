@@ -11,6 +11,7 @@ import InlineMessage from '../../../components/feedback/InlineMessage';
 import LoadError from '../../../components/feedback/LoadError';
 import { useToast } from '../../../components/feedback/feedback-context';
 import LoadingState from '../../../components/feedback/LoadingState';
+import { errorMessage } from '../../../app/errors';
 
 const AI_PERMISSIONS = [
   { name: 'ai_analysis.generate', label: 'Generate and edit' },
@@ -48,7 +49,7 @@ export default function AISettings() {
       const updated = await patchWorkspaceSettings(getAccessToken, { ai_enabled: draft.enabled, ai_model: draft.model.trim() });
       setData([updated, matrix]); setDraft(toDraft(updated)); toast.success('AI settings saved');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'AI settings could not be saved.');
+      setError(errorMessage(cause, 'AI settings could not be saved.'));
     } finally {
       setSaving(false);
     }

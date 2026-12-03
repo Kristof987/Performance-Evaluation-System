@@ -9,6 +9,7 @@ import LoadError from '../../../components/feedback/LoadError';
 import Pending from '../../../components/feedback/Pending';
 import LoadingState from '../../../components/feedback/LoadingState';
 import { useDates } from '../../../app/dates';
+import { errorMessage } from '../../../app/errors';
 
 type Props = { scope: AIAnalysisScope; getAccessToken: AccessTokenGetter };
 
@@ -216,7 +217,7 @@ function AIAnalysisPanel({ scope, getAccessToken }: Props) {
     setError('');
     fetchAIAnalyses(accessTokenRef.current, scope, controller.signal)
       .then((result) => { if (!controller.signal.aborted) { setHistory(result); setSelectedId((previous) => previous !== null && result.versions.some((version) => version.id === previous) ? previous : result.versions[0]?.id ?? null); } })
-      .catch((cause) => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Analysis could not be loaded.'); });
+      .catch((cause) => { if (!controller.signal.aborted) setError(errorMessage(cause, 'Analysis could not be loaded.')); });
     return () => controller.abort();
   }, [scope.campaignId, scope.type, scope.type === 'employee' ? scope.employeeId : scope.type === 'group' ? scope.groupId : null, reload]);
 
@@ -241,7 +242,7 @@ function AIAnalysisPanel({ scope, getAccessToken }: Props) {
         }
       })
       .catch((cause) => {
-        if (!controller.signal.aborted && epoch === jobRequestEpoch.current) setJobError(cause instanceof Error ? cause.message : 'Generation status could not be loaded.');
+        if (!controller.signal.aborted && epoch === jobRequestEpoch.current) setJobError(errorMessage(cause, 'Generation status could not be loaded.'));
       });
     return () => controller.abort();
   }, [scope.campaignId, scope.type, scope.type === 'employee' ? scope.employeeId : scope.type === 'group' ? scope.groupId : null, jobReload]);
@@ -267,7 +268,7 @@ function AIAnalysisPanel({ scope, getAccessToken }: Props) {
           }
         })
         .catch((cause) => {
-          if (!controller.signal.aborted && epoch === jobRequestEpoch.current) setJobError(cause instanceof Error ? cause.message : 'Generation status could not be loaded.');
+          if (!controller.signal.aborted && epoch === jobRequestEpoch.current) setJobError(errorMessage(cause, 'Generation status could not be loaded.'));
         });
     }, 2500);
     return () => { window.clearTimeout(timer); controller.abort(); };
@@ -327,7 +328,7 @@ function AIAnalysisPanel({ scope, getAccessToken }: Props) {
     } catch (cause) {
       if (!controller.signal.aborted) {
         setJobReady(false);
-        setJobError(cause instanceof Error ? cause.message : 'Generation request failed.');
+        setJobError(errorMessage(cause, 'Generation request failed.'));
         setJobReload((value) => value + 1);
       }
     } finally {
