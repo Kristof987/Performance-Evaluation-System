@@ -1,0 +1,47 @@
+name: Delete Azure preview
+
+# When a branch is deleted, remove the three Container Apps that deploy-azure.yml made for it.
+
+on:
+  delete:
+
+permissions:
+  contents: read
+
+env:
+  RESOURCE_GROUP: perfeval-rg
+
+jobs:
+  delete:
+    if: github.event.ref_type == 'branch'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Generate deployment names
+        id: names
+        shell: bash
+        env:
+          DELETED_BRANCH: ${{ github.event.ref }}
+        run: |
+          BRANCH="${DELETED_BRANCH,,}"
+          SAFE_BRANCH=$(echo "$BRANCH" | sed 's/[^a-z0-9-]/-/g; s/^-*//; s/-*$//' | cut -c1-15)
+          BRANCH_HASH=$(echo -n "$DELETED_BRANCH" | sha1sum | cut -c1-6)
+          echo "suffix=${SAFE_BRANCH}-${BRANCH_HASH}" >> "$GITHUB_OUTPUT"
+
+      - name: Login to Azure
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Delete container apps
+        shell: bash
+        run: |
+          for prefix in pf-fe pf-wk pf-be; do
+            app="${prefix}-${{ steps.names.outputs.suffix }}"
+            if az containerapp show --name "$app" --resource-group "$RESOURCE_GROUP" >/dev/null 2>&1; then
+              az containerapp delete --name "$app" --resource-group "$RESOURCE_GROUP" --yes
+              echo "Deleted $app"
+            else
+              echo "$app does not exist"
+            fi
+          done
