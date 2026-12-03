@@ -20,7 +20,7 @@ from services import workspace_settings_service
 from services.ai_analysis_service import build_employee_analysis_context
 from services.ai_generation_service import AnalysisGenerationError, model_override
 from services.ai_workflow_service import _writable, generate as generate_employee
-from services.ai_aggregate_workflow_service import _context as aggregate_context, _writable as aggregate_writable, generate as generate_aggregate
+from services.ai_aggregate_workflow_service import _context as aggregate_context, generate as generate_aggregate
 from database import SessionLocal
 
 
@@ -41,12 +41,11 @@ def _subject_query(db: Session, campaign_id: int, scope_type: str, scope_id: int
 def _check_can_generate(db: Session, campaign_id: int, scope_type: str, scope_id: int | None, actor: models.User) -> None:
     if scope_type == "employee":
         context = build_employee_analysis_context(db, campaign_id, scope_id, actor=actor)
-        _writable(context, db, actor)
         has_evidence = bool(context.evidence_references)
     else:
         context = aggregate_context(db, campaign_id, scope_type, scope_id, actor)
-        aggregate_writable(db, campaign_id, actor)
         has_evidence = bool(context.evidence)
+    _writable(context, db, actor)
     if not has_evidence:
         raise HTTPException(status_code=422, detail="insufficient_analysis_data")
 

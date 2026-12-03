@@ -98,7 +98,29 @@ _EMPLOYMENT_DECISION = re.compile(
     re.I)
 
 
+class AnalysisGenerationError(Exception):
+    """A controlled error code; the generation job stores it and the UI explains it."""
+
+    def __init__(self, code: str, *, category: str | None = None,
+                 diagnostic: dict[str, Any] | None = None):
+        self.code = code
+        self.category = category or code
+        self.diagnostic = diagnostic or {}
+        super().__init__(code)
+
+
+def _rejection(code: str, rule: str, section: str | None = None, index: int | None = None,
+               validator: str = "_verify_finding") -> AnalysisGenerationError:
+    """A validation failure that names the rule and, when known, where in the analysis it happened."""
+    diagnostic = {"validator": validator, "rule": rule}
+    if section is not None:
+        diagnostic.update(section=section, finding_index=index)
+    return AnalysisGenerationError(code, category=rule, diagnostic=diagnostic)
+
+
 MAX_PEER_COMMENT_FACTS = 60
+# Two averages closer than this (on the 1-5 scale) are not reported as a difference or a ranking.
+_MIN_GAP = Decimal("0.25")
 # This many consecutive words shared with a colleague's comment count as quoting it.
 QUOTE_WORDS = 6
 
@@ -221,6 +243,19 @@ def _canonical_facts(registry: dict[str, _AuthorizedFact]) -> dict[str, _Authori
     return {fact.identifier: fact for fact in registry.values()}
 
 
+def _employee_registry(context: EmployeeAnalysisContext, categories: dict[str, str],
+                       statistics: dict[str, "_Statistic"]) -> dict[str, _AuthorizedFact]:
+    return _fact_registry(f"employee:{context.campaign_id}:{context.evaluatee_employee_id}", categories, statistics,
+                          _employee_observations(context, statistics), _employee_comparison_facts(context, statistics),
+                          self_text=_written(context))
+
+
+def _aggregate_registry(context: AggregateAnalysisContext, categories: dict[str, str],
+                        statistics: dict[str, "_Statistic"]) -> dict[str, _AuthorizedFact]:
+    return _fact_registry(f"{context.campaign_id}:{context.scope_type}:{context.scope_id}", categories, statistics,
+                          _aggregate_observations(context, statistics), _aggregate_comparison_facts(context, statistics))
+
+
 def _fact_prompt(registry: dict[str, _AuthorizedFact], scope: str) -> dict[str, Any]:
     return {"scope": scope, "facts": [
         {"id": handle, "type": fact.kind, "subject": fact.subject,
@@ -245,6 +280,14 @@ def _score_observation(scope: str, subject: str, category: str, identifier: str,
                             "A descriptive ordinal average, not an assessment of behavior or cause.")
 
 
+_WRITTEN_FACTS = {
+    "self": ("self_report", "The employee provided written self-feedback on this question.",
+             "Attribute the written response only to the employee, not to peers."),
+    "peer": ("peer_comment", "One colleague's written comment on this question.",
+             "One colleague's view. Summarize it with others as a theme in your own words; never quote it."),
+}
+
+
 def _employee_observations(context: EmployeeAnalysisContext, statistics: dict[str, _Statistic]) -> dict[str, _ObservationFact]:
     facts: dict[str, _ObservationFact] = {}
     for scope, rows in (("section", context.sections), ("question", context.questions)):
@@ -252,23 +295,16 @@ def _employee_observations(context: EmployeeAnalysisContext, statistics: dict[st
             subject = row.section_name if scope == "section" else row.question_text
             key = row.section_id if scope == "section" else row.question_key
             for category, score in (("peer", row.peer), ("self", row.self_evaluation)):
-                if _released(score) is None:
+                if not _released(score):
                     continue
                 fact = _score_observation(scope, subject, category,
                                           f"{scope}:{key}:{category}:average_normalized", statistics)
                 if fact:
                     facts[_observation_id(fact)] = fact
     for item in context.qualitative_evidence:
-        if item.reference.category == "self":
-            fact = _ObservationFact("written_feedback", item.reference.question_text, "self_report", (),
-                                    frozenset([item.reference.evidence_id]),
-                                    "The employee provided written self-feedback on this question.",
-                                    "Attribute the written response only to the employee, not to peers.")
-        else:
-            fact = _ObservationFact("written_feedback", item.reference.question_text, "peer_comment", (),
-                                    frozenset([item.reference.evidence_id]),
-                                    "One colleague's written comment on this question.",
-                                    "One colleague's view. Summarize it with others as a theme in your own words; never quote it.")
+        kind, wording, limitation = _WRITTEN_FACTS[item.reference.category]
+        fact = _ObservationFact("written_feedback", item.reference.question_text, kind, (),
+                                frozenset([item.reference.evidence_id]), wording, limitation)
         facts[_observation_id(fact)] = fact
     return facts
 
@@ -298,7 +334,7 @@ def _employee_comparison_facts(context: EmployeeAnalysisContext, statistics: dic
         operands = [statistics.get(identifier) for identifier in (left, *right)]
         if any(item is None or item.unit != "normalized" or item.denominator != 5 for item in operands):
             return
-        if kind == "self_peer" and (abs(operands[0].value - operands[1].value) < Decimal("0.25")
+        if kind == "self_peer" and (abs(operands[0].value - operands[1].value) < _MIN_GAP
                                     or (operands[0].value > operands[1].value) != (direction == "left_higher")):
             return
         evidence = frozenset().union(*(item.evidence_ids for item in operands))
@@ -310,7 +346,7 @@ def _employee_comparison_facts(context: EmployeeAnalysisContext, statistics: dic
         for row in rows:
             metric = row.peer
             identifier = f"{level}:{row.section_id if level == 'section' else row.question_key}:peer:average_normalized"
-            if _released(metric) is None or identifier not in statistics:
+            if not _released(metric) or identifier not in statistics:
                 continue
             forms = tuple(sorted({sources[item] for item in metric.evidence_ids}))
             cohorts.setdefault(forms, []).append((identifier, row.section_name if level == "section" else row.question_text,
@@ -320,19 +356,19 @@ def _employee_comparison_facts(context: EmployeeAnalysisContext, statistics: dic
                 continue
             for index, (left, name, value) in enumerate(cohort):
                 for right, other, other_value in cohort[index + 1:]:
-                    if abs(value - other_value) < Decimal("0.25"):
+                    if abs(value - other_value) < _MIN_GAP:
                         continue
                     direction = "left_higher" if value > other_value else "right_higher"
                     register("relative", level, left, (right,), direction,
                              f"{name} is rated {'higher' if direction == 'left_higher' else 'lower'} than {other} by the same peer cohort.")
             for highest in (True, False):
                 ordered = sorted(cohort, key=lambda item: item[2], reverse=highest)
-                if abs(ordered[0][2] - ordered[1][2]) >= Decimal("0.25"):
+                if abs(ordered[0][2] - ordered[1][2]) >= _MIN_GAP:
                     register("ranking", level, ordered[0][0], tuple(row[0] for row in ordered[1:]),
                              "left_higher" if highest else "right_higher",
                              f"{ordered[0][1]} is the {'highest' if highest else 'lowest'} rated {level} among these comparable peer results.")
     for comparison in context.comparisons:
-        if abs(Decimal(str(comparison.self_minus_peer))) < Decimal("0.25"):
+        if abs(Decimal(str(comparison.self_minus_peer))) < _MIN_GAP:
             continue
         left = f"section:{comparison.section_id}:self:average_normalized"
         right = f"section:{comparison.section_id}:peer:average_normalized"
@@ -350,14 +386,14 @@ def _aggregate_comparison_facts(context: AggregateAnalysisContext, statistics: d
         if metric["type"] != "comparison":
             continue
         delta = statistics[metric["statistic_ids"]["self_minus_peer"]].value
-        if abs(delta) < Decimal("0.25"):
+        if abs(delta) < _MIN_GAP:
             continue
         peer_id, self_id = metric["evidence_ids"]
         left, right = f"{self_id}:average_normalized", f"{peer_id}:average_normalized"
         if (left not in statistics or right not in statistics
                 or any(statistics[item].unit != "normalized" or statistics[item].denominator != 5
                        for item in (left, right))
-                or abs(statistics[left].value - statistics[right].value) < Decimal("0.25")
+                or abs(statistics[left].value - statistics[right].value) < _MIN_GAP
                 or (statistics[left].value > statistics[right].value) != (delta > 0)):
             continue
         direction = "left_higher" if delta > 0 else "right_higher"
@@ -366,17 +402,6 @@ def _aggregate_comparison_facts(context: AggregateAnalysisContext, statistics: d
                                f"For {metric['title']}, the selected cohort's self-evaluations are {'higher' if delta > 0 else 'lower'} than matched peer feedback.")
         facts[_fact_id(fact)] = fact
     return facts
-
-
-class AnalysisGenerationError(Exception):
-    """Controlled error code for a future authenticated HR API to map to a response."""
-
-    def __init__(self, code: str, *, category: str | None = None,
-                 diagnostic: dict[str, Any] | None = None):
-        self.code = code
-        self.category = category or code
-        self.diagnostic = diagnostic or {}
-        super().__init__(code)
 
 
 # Set by the generation worker from workspace settings; empty means the environment default.
@@ -426,15 +451,13 @@ def _call_model(llm_settings: llm.LLMSettings, instructions: list[str], user: st
     return result
 
 
-def _released(statistics: QuantitativeStatistics) -> dict[str, Any] | None:
-    if statistics.availability != "available" or not statistics.evidence_ids:
-        return None
-    return statistics.model_dump(exclude={"availability"}, exclude_none=True)
+def _released(statistics: QuantitativeStatistics) -> bool:
+    return statistics.availability == "available" and bool(statistics.evidence_ids)
 
 
 def _register_average(registry: dict[str, _Statistic], prefix: str, statistics: QuantitativeStatistics) -> None:
     """Facts cite released averages only; the model itself never sees a number."""
-    if _released(statistics) is None or statistics.average_normalized is None:
+    if not _released(statistics) or statistics.average_normalized is None:
         return
     scope, category = prefix.split(":", 1)[0], prefix.rsplit(":", 1)[-1]
     label = f"{category} {scope}" if scope != "overall" else f"overall {category}"
@@ -454,7 +477,7 @@ def _released_statistics(context: EmployeeAnalysisContext) -> tuple[dict[str, st
         for row in rows:
             key = row.question_key if scope == "question" else row.section_id
             for category, stat in (("peer", row.peer), ("self", row.self_evaluation)):
-                if _released(stat) is not None:
+                if _released(stat):
                     _register_average(statistics, f"{scope}:{key}:{category}", stat)
                     categories.update({item: category for item in stat.evidence_ids})
     for category, score in (("peer", context.overall.peer), ("self", context.overall.self_evaluation)):
@@ -462,7 +485,7 @@ def _released_statistics(context: EmployeeAnalysisContext) -> tuple[dict[str, st
     for comparison in context.comparisons:
         peer = next((item.peer for item in context.sections if item.section_id == comparison.section_id), None)
         self_score = next((item.self_evaluation for item in context.sections if item.section_id == comparison.section_id), None)
-        if peer is None or self_score is None or _released(peer) is None or _released(self_score) is None:
+        if peer is None or self_score is None or not _released(peer) or not _released(self_score):
             continue
         for field in ("peer_average", "self_average", "self_minus_peer"):
             statistics[f"comparison:{comparison.section_id}:{field}"] = _Statistic(
@@ -502,9 +525,6 @@ def _verify_finding(finding: AnalysisFinding, categories: dict[str, str], statis
                     registry: dict[str, _AuthorizedFact], *, check_prose: bool = True) -> AnalysisFinding:
     """Cited facts must still exist with the same values; the wording rules apply to model output only."""
     cited = set(finding.supporting_evidence_ids)
-
-    def prose_failure(code: str, category: str) -> None:
-        raise AnalysisGenerationError(code, category=category, diagnostic={"validator": "_verify_finding", "rule": category})
     if not cited or not cited <= categories.keys():
         raise AnalysisGenerationError("invalid_analysis_evidence", category="unknown_evidence_id")
     selected = finding.fact_ids
@@ -522,41 +542,37 @@ def _verify_finding(finding: AnalysisFinding, categories: dict[str, str], statis
     prose = f"{finding.assessment} {finding.reasoning}"
     if (re.search(r"\d|%|\b(?:zero|two|three|four|five|six|seven|eight|nine|ten|percent|per cent)\b", prose, re.I)
             or "{{" in prose or "}}" in prose):
-        prose_failure("invalid_analysis_claim", "unverified_explicit_number")
+        raise _rejection("invalid_analysis_claim", "unverified_explicit_number")
     if _ACTION.search(prose):
-        prose_failure("invalid_analysis_claim", "prohibited_action_language")
+        raise _rejection("invalid_analysis_claim", "prohibited_action_language")
     if _EMPLOYMENT_DECISION.search(prose):
-        prose_failure("invalid_analysis_claim", "prohibited_employment_decision")
+        raise _rejection("invalid_analysis_claim", "prohibited_employment_decision")
     cited_categories = {categories[item] for item in cited}
     if (_PEER.search(prose) and "peer" not in cited_categories
             or _SELF.search(prose) and "self" not in cited_categories):
-        prose_failure("invalid_analysis_evidence", "category_mismatch")
+        raise _rejection("invalid_analysis_evidence", "category_mismatch")
     comparative = [fact for fact in referenced if fact.kind.startswith("comparison:")]
     ranking = _RANKING.search(prose)
     ranking_direction = ("left_higher" if ranking and ranking.group().lower() in
                          {"strongest", "highest", "best", "most positively rated"} else "right_higher")
     if ranking and not any(fact.kind == "comparison:ranking" and fact.direction == ranking_direction
                            for fact in comparative):
-        prose_failure("invalid_analysis_evidence", "unsupported_prose_ranking")
+        raise _rejection("invalid_analysis_evidence", "unsupported_prose_ranking")
     comparative_language = _EXPLICIT_COMPARISON.search(prose) or _RELATIVE.search(prose)
     if comparative_language and not comparative:
-        prose_failure("invalid_analysis_evidence", "unsupported_prose_comparison")
+        raise _rejection("invalid_analysis_evidence", "unsupported_prose_comparison")
     if (_SELF.search(prose) and _PEER.search(prose) and comparative_language
             and not any(fact.kind == "comparison:self_peer" for fact in comparative)):
-        prose_failure("invalid_analysis_evidence", "unsupported_self_peer_claim")
+        raise _rejection("invalid_analysis_evidence", "unsupported_self_peer_claim")
     if _TREND_OR_CONSISTENCY.search(prose):
-        prose_failure("invalid_analysis_claim", "unsupported_trend_or_consistency")
+        raise _rejection("invalid_analysis_claim", "unsupported_trend_or_consistency")
     return finding
 
 
 def _verify_analysis(analysis: EmployeeAIAnalysis, categories: dict[str, str],
                      context: EmployeeAnalysisContext, statistics: dict[str, _Statistic], *,
                      check_prose: bool = True) -> EmployeeAIAnalysis:
-    observations = _employee_observations(context, statistics)
-    facts = _employee_comparison_facts(context, statistics)
-    registry = _canonical_facts(_fact_registry(
-        f"employee:{context.campaign_id}:{context.evaluatee_employee_id}", categories, statistics,
-        observations, facts, self_text=_written(context)))
+    registry = _canonical_facts(_employee_registry(context, categories, statistics))
     return _verify_with_comparisons(analysis, categories, statistics, registry, comments=_peer_comments(context),
                                     check_prose=check_prose)
 
@@ -572,9 +588,8 @@ def _verify_with_comparisons(analysis: EmployeeAIAnalysis, categories: dict[str,
         authors = {comments[item][1] for item in evidence_ids if item in comments}
         return len(authors) or None
 
-    def quote_failure(section: str, index: int) -> AnalysisGenerationError:
-        return AnalysisGenerationError("invalid_analysis_claim", category="verbatim_quote", diagnostic={
-            "section": section, "finding_index": index, "validator": "_verify_with_comparisons", "rule": "verbatim_quote"})
+    def failure(code: str, rule: str, section: str, index: int) -> AnalysisGenerationError:
+        return _rejection(code, rule, section, index, "_verify_with_comparisons")
 
     def validate(item: AnalysisFinding, section: str, index: int) -> AnalysisFinding:
         try:
@@ -585,24 +600,19 @@ def _verify_with_comparisons(analysis: EmployeeAIAnalysis, categories: dict[str,
                                      "rule": error.diagnostic.get("rule", error.category)})
             raise
         if texts and quotes_comment(f"{verified.assessment} {verified.reasoning}", texts):
-            raise quote_failure(section, index)
+            raise failure("invalid_analysis_claim", "verbatim_quote", section, index)
         return verified.model_copy(update={"comment_mentions": mentions(verified.supporting_evidence_ids)})
 
     def validate_theme(theme: AnalysisTheme, index: int) -> AnalysisTheme:
-        def failure(rule: str) -> AnalysisGenerationError:
-            return AnalysisGenerationError("invalid_analysis_evidence", category=rule, diagnostic={
-                "section": "themes", "finding_index": index, "validator": "_verify_with_comparisons", "rule": rule})
         selected = [registry.get(identifier) for identifier in theme.fact_ids]
         if not comments or any(fact is None or fact.kind != "observation:peer_comment" for fact in selected):
-            raise failure("theme_without_comments")
+            raise failure("invalid_analysis_evidence", "theme_without_comments", "themes", index)
         if set().union(*(fact.evidence_ids for fact in selected)) != set(theme.supporting_evidence_ids):
-            raise failure("fact_evidence_mismatch")
+            raise failure("invalid_analysis_evidence", "fact_evidence_mismatch", "themes", index)
         if check_prose and re.search(r"\d|%", theme.label):
-            raise AnalysisGenerationError("invalid_analysis_claim", category="unverified_explicit_number", diagnostic={
-                "section": "themes", "finding_index": index, "validator": "_verify_with_comparisons",
-                "rule": "unverified_explicit_number"})
+            raise failure("invalid_analysis_claim", "unverified_explicit_number", "themes", index)
         if quotes_comment(theme.label, texts):
-            raise quote_failure("themes", index)
+            raise failure("invalid_analysis_claim", "verbatim_quote", "themes", index)
         return theme.model_copy(update={"mentions": mentions(theme.supporting_evidence_ids)})
 
     rendered = analysis.model_copy(update={
@@ -623,9 +633,7 @@ def _resolve_generated_analysis(analysis: GeneratedAnalysis, registry: dict[str,
     """Resolve only selected, authorized F-handles; the model never supplies citations."""
     def resolve(finding, section: str, index: int) -> AnalysisFinding:
         if any(handle not in registry for handle in finding.fact_ids):
-            raise AnalysisGenerationError("invalid_analysis_evidence", category="unknown_fact_handle", diagnostic={
-                "section": section, "finding_index": index, "validator": "_resolve_generated_analysis",
-                "rule": "unknown_fact_handle"})
+            raise _rejection("invalid_analysis_evidence", "unknown_fact_handle", section, index, "_resolve_generated_analysis")
         selected = [registry[handle] for handle in finding.fact_ids]
         return AnalysisFinding(
             assessment=finding.assessment, reasoning=finding.reasoning,
@@ -659,32 +667,31 @@ ANALYSIS_RETRIES = 2
 
 def _request_analysis(payload: dict[str, Any], *, correction_category: str | None = None,
                       instructions: str = _INSTRUCTIONS,
-                      trace: ai_trace.GenerationTrace | None = None) -> tuple[GeneratedAnalysis, str]:
-    llm_settings = _settings()
+                      trace: ai_trace.GenerationTrace | None = None) -> GeneratedAnalysis:
     serialized = json.dumps(payload, ensure_ascii=False)
     if len(serialized.encode("utf-8")) > 100_000:
         raise AnalysisGenerationError("analysis_context_too_large")
-    messages = [{"role": "developer", "content": instructions}]
+    messages = [instructions]
     if correction_category is not None:
         guidance = (
             " Summarize colleagues' comments in your own words; do not reuse their phrasing or any run of their words."
             if correction_category == "verbatim_quote" else ""
         )
-        messages.append({"role": "developer", "content": (
+        messages.append(
             "The preceding output failed validation (" + correction_category + "). "
             "Produce a fresh response citing only F-handles from the unchanged facts list. "
             "Do not add evidence IDs, numerical claims or unsupported comparisons. "
             "Omit unsupported findings; the overall finding must cite a valid fact."
             + guidance
-        )})
+        )
     if trace is not None:
-        trace.prompt_text = "\n\n".join(message["content"] for message in messages)
+        trace.prompt_text = "\n\n".join(messages)
     # Runs in the background worker, so transient timeouts and rate limits can be retried with backoff.
-    result = _call_model(llm_settings, [message["content"] for message in messages], serialized, GeneratedAnalysis,
+    result = _call_model(_settings(), messages, serialized, GeneratedAnalysis,
                          temperature=ANALYSIS_TEMPERATURE, retries=ANALYSIS_RETRIES, trace=trace)
     if result.parsed is None:
         raise AnalysisGenerationError("analysis_refused_or_empty")
-    return result.parsed, llm_settings.model
+    return result.parsed
 
 
 def _log_validation_failure(error: AnalysisGenerationError, analysis: GeneratedAnalysis,
@@ -711,7 +718,7 @@ def _generate_with_facts(registry: dict[str, _AuthorizedFact], scope: str,
     payload = _fact_prompt(registry, scope)
     trace = ai_trace.GenerationTrace(model="", prompt_name="employee-analysis" if scope == "employee" else "aggregate-analysis",
                                      prompt_text="")
-    analysis, _model = _request_analysis(payload, instructions=instructions, trace=trace)
+    analysis = _request_analysis(payload, instructions=instructions, trace=trace)
     try:
         return _resolve_generated_analysis(analysis, registry, verify), trace
     except AnalysisGenerationError as error:
@@ -719,8 +726,7 @@ def _generate_with_facts(registry: dict[str, _AuthorizedFact], scope: str,
         if error.code not in {"invalid_analysis_evidence", "invalid_analysis_claim"}:
             raise
         # One fresh response with the same released fact registry; never guess a failed ID.
-        corrected, _corrected_model = _request_analysis(payload, correction_category=error.category,
-                                                         instructions=instructions, trace=trace)
+        corrected = _request_analysis(payload, correction_category=error.category, instructions=instructions, trace=trace)
         try:
             verified = _resolve_generated_analysis(corrected, registry, verify)
         except AnalysisGenerationError as correction_error:
@@ -777,22 +783,16 @@ def translate_analysis(analysis: EmployeeAIAnalysis, language: str, *, comments:
     """
     if language not in LANGUAGE_NAMES:
         return analysis
-    llm_settings = _settings()
     instructions = _TRANSLATION_INSTRUCTIONS.format(language=LANGUAGE_NAMES[language])
+    user = json.dumps(_translation_payload(analysis), ensure_ascii=False)
     for _attempt in range(2):
         try:
-            result = llm.provider_for(llm_settings).generate_structured(
-                instructions=[instructions], user=json.dumps(_translation_payload(analysis), ensure_ascii=False),
-                schema=TranslatedAnalysis, temperature=ANALYSIS_TEMPERATURE, retries=ANALYSIS_RETRIES)
-            if trace is not None:
-                trace.add_result(result)
-            if result.parsed is None:
-                continue
-            return _apply_translation(analysis, result.parsed, language, comments or [])
+            result = _call_model(_settings(), [instructions], user, TranslatedAnalysis,
+                                 temperature=ANALYSIS_TEMPERATURE, retries=ANALYSIS_RETRIES, trace=trace)
+            if result.parsed is not None:
+                return _apply_translation(analysis, result.parsed, language, comments or [])
         except AnalysisGenerationError as error:
             logger.warning("AI analysis translation rejected: category=%s", error.category)
-        except llm.LLMError as error:
-            logger.warning("AI analysis translation failed: category=%s", error.category)
         except Exception:
             logger.warning("AI analysis translation failed: category=provider_or_output")
     return analysis
@@ -802,11 +802,7 @@ def generate_employee_ai_analysis_from_context(context: EmployeeAnalysisContext,
                                                language: str = "en") -> tuple[EmployeeAIAnalysis, ai_trace.GenerationTrace]:
     """Use only a previously authorized Phase 1 context; caller releases its DB transaction first."""
     categories, statistics = _released_statistics(context)
-    registry = _fact_registry(f"employee:{context.campaign_id}:{context.evaluatee_employee_id}", categories,
-                              statistics, _employee_observations(context, statistics),
-                              _employee_comparison_facts(context, statistics),
-                              self_text=_written(context))
-    analysis, trace = _generate_with_facts(registry, "employee",
+    analysis, trace = _generate_with_facts(_employee_registry(context, categories, statistics), "employee",
                                            lambda analysis: _verify_analysis(analysis, categories, context, statistics),
                                            job_id=job_id)
     analysis = _with_data_limitations(analysis, context)
@@ -850,14 +846,9 @@ def _verify_aggregate_analysis(context: AggregateAnalysisContext, analysis: Empl
                                check_prose: bool = True) -> EmployeeAIAnalysis:
     performance = {item.evidence_id for item in context.evidence if item.scope in {"question", "section", "overall"}}
     if not performance.intersection(analysis.overall_assessment.supporting_evidence_ids):
-        raise AnalysisGenerationError("invalid_analysis_evidence", category="missing_performance_evidence",
-                                      diagnostic={"section": "overall_assessment", "finding_index": 0,
-                                                  "validator": "_verify_aggregate_analysis",
-                                                  "rule": "missing_performance_evidence"})
-    observations = _aggregate_observations(context, statistics)
-    facts = _aggregate_comparison_facts(context, statistics)
-    registry = _canonical_facts(_fact_registry(
-        f"{context.campaign_id}:{context.scope_type}:{context.scope_id}", categories, statistics, observations, facts))
+        raise _rejection("invalid_analysis_evidence", "missing_performance_evidence", "overall_assessment", 0,
+                         "_verify_aggregate_analysis")
+    registry = _canonical_facts(_aggregate_registry(context, categories, statistics))
     return _verify_with_comparisons(analysis, categories, statistics, registry, check_prose=check_prose)
 
 
@@ -865,11 +856,8 @@ def generate_aggregate_ai_analysis_from_context(context: AggregateAnalysisContex
                                                 language: str = "en") -> tuple[EmployeeAIAnalysis, ai_trace.GenerationTrace]:
     """Same provider and handle validator as the employee workflow, with aggregate-only instructions."""
     categories, statistics = _aggregate_statistics(context)
-    registry = _fact_registry(f"{context.campaign_id}:{context.scope_type}:{context.scope_id}", categories,
-                              statistics, _aggregate_observations(context, statistics),
-                              _aggregate_comparison_facts(context, statistics))
     analysis, trace = _generate_with_facts(
-        registry, context.scope_type,
+        _aggregate_registry(context, categories, statistics), context.scope_type,
         lambda analysis: _verify_aggregate_analysis(context, analysis, categories, statistics),
         job_id=job_id,
         instructions=_AGGREGATE_INSTRUCTIONS + f"\nScope: {context.scope_type}."

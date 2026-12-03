@@ -104,7 +104,7 @@ def generate(db, world, analyses, monkeypatch):
             trace.model = "fake"
             trace.prompt_text = instructions or ""
         facts = {fact["description"]: fact["id"] for fact in payload["facts"]}
-        return analyses[min(len(calls), len(analyses)) - 1](facts), "fake"
+        return analyses[min(len(calls), len(analyses)) - 1](facts)
 
     monkeypatch.setattr(ai_generation_service, "_request_analysis", fake)
     return ai_generation_service.generate_employee_ai_analysis_from_context(context)[0], calls

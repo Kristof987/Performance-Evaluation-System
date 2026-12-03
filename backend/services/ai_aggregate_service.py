@@ -73,14 +73,9 @@ def _build(db: Session, campaign_id: int, scope_type: str, scope_id: int | None,
             comparison_evidence=[], source_fingerprint=_fingerprint(db, campaign_id, report, []),
         )
     prepared = question_analytics_service.prepare(campaign_id, actor, db)
-    peer_questions = question_analytics_service.build_question_report(
+    peer_questions, self_questions = (question_analytics_service.build_question_report(
         campaign_id, actor, db, prepared=prepared, group_id=scope_id if scope_type == "group" else None,
-        evaluation_type="peer",
-    )["questions"]
-    self_questions = question_analytics_service.build_question_report(
-        campaign_id, actor, db, prepared=prepared, group_id=scope_id if scope_type == "group" else None,
-        evaluation_type="self",
-    )["questions"]
+        evaluation_type=kind)["questions"] for kind in ("peer", "self"))
     scope_key = f"aggregate:{campaign_id}:{scope_type}:{scope_id or 0}"
     evidence: list[AggregateEvidence] = []
     statistics: list[AggregateStatistic] = []

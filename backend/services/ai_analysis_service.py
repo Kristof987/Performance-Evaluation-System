@@ -170,9 +170,9 @@ def build_employee_analysis_context(db: Session, campaign_id: int, employee_id: 
             if definition is None:
                 continue
             key, metadata = definition
-            definitions.setdefault(key, {**metadata, "section_name": section_name,
-                                         "min_label": question.get("min_label") if isinstance(question.get("min_label"), str) else None,
-                                         "max_label": question.get("max_label") if isinstance(question.get("max_label"), str) else None})
+            labels = {name: question.get(name) if isinstance(question.get(name), str) else None
+                      for name in ("min_label", "max_label")}
+            definitions.setdefault(key, {**metadata, "section_name": section_name, **labels})
             question_id = question["id"]
             if question_id in duplicates or question_id not in answers:
                 continue
@@ -194,11 +194,12 @@ def build_employee_analysis_context(db: Session, campaign_id: int, employee_id: 
                 references[evidence_id] = reference
                 if section_id is not None:
                     section_refs[(section_id, category)].add(evidence_id)
-            elif metadata["category"] == "text" and isinstance(value, str) and value.strip() and category == "self":
-                references[evidence_id] = reference
-                text_evidence.append(QualitativeEvidence(reference=reference, response_text=value))
-            elif metadata["category"] == "text" and isinstance(value, str) and value.strip() and category == "peer":
-                peer_text.append((reference, value.strip(), assignment.evaluator_id))
+            elif metadata["category"] == "text" and isinstance(value, str) and value.strip():
+                if category == "self":
+                    references[evidence_id] = reference
+                    text_evidence.append(QualitativeEvidence(reference=reference, response_text=value))
+                else:
+                    peer_text.append((reference, value.strip(), assignment.evaluator_id))
         # Section scores come from the same scoring as Reports; this loop only collects the evidence behind them.
         evaluation = section_scoring_service.score_evaluation(assignment)
         scored.append(evaluation)
@@ -209,8 +210,8 @@ def build_employee_analysis_context(db: Session, campaign_id: int, employee_id: 
                 latest_section_form[key] = candidate
 
     # Colleagues' comments count only when enough different people wrote them, like peer scores.
-    peer_authors = {author for _, _, author in peer_text}
-    peer_text_released = len(peer_authors) >= reporting_service.min_individual_peer_reviewers()
+    min_peers = reporting_service.min_individual_peer_reviewers()
+    peer_text_released = len({author for _, _, author in peer_text}) >= min_peers
     if peer_text_released:
         people = db.query(models.Employee.id, models.Employee.full_name).all()
         employee_name = next((name for person_id, name in people if person_id == employee_id), None)
@@ -230,8 +231,7 @@ def build_employee_analysis_context(db: Session, campaign_id: int, employee_id: 
     for key, definition in sorted(definitions.items()):
         peer_items = observations[(key, "peer")]
         peer_reviewers = {evaluator_by_form[references[item[2]].filled_form_id] for item in peer_items}
-        peer = _statistics(peer_items, minimum=reporting_service.min_individual_peer_reviewers()
-                            if len(peer_reviewers) >= reporting_service.min_individual_peer_reviewers() else len(peer_items) + 1)
+        peer = _statistics(peer_items, minimum=min_peers if len(peer_reviewers) >= min_peers else len(peer_items) + 1)
         if peer.availability == "available" and key not in released_peer_keys:
             peer = QuantitativeStatistics(availability="suppressed")
         self_result = _statistics(observations[(key, "self")])
@@ -246,15 +246,15 @@ def build_employee_analysis_context(db: Session, campaign_id: int, employee_id: 
 
     sections = []
     comparisons = []
+    def latest_refs(section_id: int, category: str) -> set[str]:
+        """The evidence behind a Section score: each evaluator's latest submission only."""
+        forms = {value[1] for (section, kind, _), value in latest_section_form.items()
+                 if section == section_id and kind == category}
+        return {ref for ref in section_refs[(section_id, category)] if references[ref].filled_form_id in forms}
+
     for section_id in sorted(results.peer_sections):
-        peer_forms = {value[1] for (section, category, _), value in latest_section_form.items()
-                      if section == section_id and category == "peer"}
-        self_forms = {value[1] for (section, category, _), value in latest_section_form.items()
-                      if section == section_id and category == "self"}
-        peer_refs = {ref for ref in section_refs[(section_id, "peer")] if references[ref].filled_form_id in peer_forms}
-        self_refs = {ref for ref in section_refs[(section_id, "self")] if references[ref].filled_form_id in self_forms}
-        peer = _section_stat(results.peer_sections[section_id], peer_refs)
-        self_result = _section_stat(results.self_sections[section_id], self_refs)
+        peer = _section_stat(results.peer_sections[section_id], latest_refs(section_id, "peer"))
+        self_result = _section_stat(results.self_sections[section_id], latest_refs(section_id, "self"))
         released_ids.update(peer.evidence_ids + self_result.evidence_ids)
         sections.append(SectionStatistics(section_id=section_id, section_name=section_names.get(section_id, "Unnamed section"),
                                           peer=peer, self_evaluation=self_result))

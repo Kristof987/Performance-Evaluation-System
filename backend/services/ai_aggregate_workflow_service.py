@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 from services import ai_trace
 from services import ai_workflow_service
 import models
-from services import permissions
 from services import workspace_settings_service
 from services import reporting_service
 from services.ai_aggregate_service import (
@@ -19,7 +18,10 @@ from services.ai_analysis_models import AggregateAnalysisContext, EmployeeAIAnal
 from services.ai_generation_service import (
     AnalysisGenerationError, generate_aggregate_ai_analysis_from_context, validate_aggregate_ai_analysis,
 )
-from services.ai_workflow_service import _commit_generation_result, _lock_campaign, APPROVE, GENERATE, capabilities, visible_versions
+from services.ai_workflow_service import (
+    _commit_generation_result, _lock_campaign, _writable, APPROVE, GENERATE, capabilities, citations, edited_copy,
+    mark_approved, serialize_version, visible_versions,
+)
 
 
 def _context(db: Session, campaign_id: int, scope_type: str, scope_id: int | None,
@@ -29,14 +31,6 @@ def _context(db: Session, campaign_id: int, scope_type: str, scope_id: int | Non
     if scope_type == "group" and scope_id is not None:
         return build_group_analysis_context(db, campaign_id, scope_id, actor=actor)
     raise HTTPException(status_code=404, detail="Analysis scope not found")
-
-
-def _writable(db: Session, campaign_id: int, actor: models.User, permission: str = GENERATE) -> None:
-    if not permissions.has_permission(actor, db, permission):
-        raise HTTPException(status_code=403, detail="Analysis management permission required")
-    campaign = db.query(models.Campaign).filter(models.Campaign.id == campaign_id).first()
-    if campaign.is_archived:
-        raise HTTPException(status_code=409, detail="Archived campaigns allow historical viewing only")
 
 
 def _query(db: Session, context: AggregateAnalysisContext):
@@ -58,13 +52,8 @@ def _version(db: Session, context: AggregateAnalysisContext) -> int:
     return (_query(db, context).with_entities(func.max(models.AggregateAIAnalysis.version)).scalar() or 0) + 1
 
 
-def _citations(analysis: EmployeeAIAnalysis) -> set[str]:
-    return {citation for finding in [analysis.overall_assessment, *analysis.strengths, *analysis.development_areas]
-            for citation in finding.supporting_evidence_ids}
-
-
 def _evidence_summary(context: AggregateAnalysisContext, analysis: EmployeeAIAnalysis) -> dict:
-    cited = _citations(analysis)
+    cited = citations(analysis)
     result = {}
     for item in context.evidence:
         if item.evidence_id not in cited:
@@ -107,16 +96,7 @@ def _audit_aggregate(db: Session, actor: models.User, record: models.AggregateAI
 
 
 def _serialize(record: models.AggregateAIAnalysis, fingerprint: str) -> dict:
-    return {"id": record.id, "campaign_id": record.campaign_id, "scope_type": record.scope_type,
-            "scope_id": record.scope_id, "version": record.version, "parent_analysis_id": record.parent_analysis_id,
-            "status": record.status, "is_current_approved": record.is_current_approved,
-            "outdated": record.source_fingerprint != fingerprint, "analysis": record.analysis,
-            "evidence": record.evidence_summary, "model_identifier": record.model_identifier,
-            "prompt_version": record.prompt_version, "token_usage": record.token_usage,
-            "generated_at": record.generated_at, "generated_by_user_id": record.generated_by_user_id,
-            "edited_at": record.edited_at, "edited_by_user_id": record.edited_by_user_id,
-            "approved_at": record.approved_at, "approved_by_user_id": record.approved_by_user_id,
-            "schema_version": record.schema_version}
+    return serialize_version(record, fingerprint, "scope_type", "scope_id")
 
 
 def list_analyses(db: Session, campaign_id: int, scope_type: str, scope_id: int | None, *, actor: models.User) -> dict:
@@ -148,7 +128,7 @@ def generate(db: Session, campaign_id: int, scope_type: str, scope_id: int | Non
              job_id: int | None = None) -> dict:
     """One context, one paid call, one Draft; the job queue already allows one generation per scope."""
     context = _context(db, campaign_id, scope_type, scope_id, actor)
-    _writable(db, campaign_id, actor)
+    _writable(context, db, actor)
     if not context.evidence:
         raise AnalysisGenerationError("insufficient_analysis_data")
     language = ai_workflow_service.preferred_language(db, actor)
@@ -176,7 +156,7 @@ def _locked_context(db: Session, campaign_id: int, scope_type: str, scope_id: in
                     actor: models.User, permission: str) -> AggregateAnalysisContext:
     _lock_campaign(db, campaign_id)
     context = _context(db, campaign_id, scope_type, scope_id, actor)
-    _writable(db, campaign_id, actor, permission)
+    _writable(context, db, actor, permission)
     return context
 
 
@@ -191,15 +171,8 @@ def edit(db: Session, campaign_id: int, scope_type: str, scope_id: int | None, a
     if record.source_fingerprint != context.source_fingerprint or not context.evidence:
         raise HTTPException(status_code=409, detail="Outdated analysis; regenerate before editing")
     validated = validate_aggregate_ai_analysis(context, content, check_prose=False)
-    new_record = models.AggregateAIAnalysis(
-        campaign_id=campaign_id, scope_type=scope_type, scope_id=scope_id,
-        version=_version(db, context), parent_analysis_id=record.id, status="draft", is_current_approved=False,
-        analysis=validated.model_dump(mode="json"), evidence_summary=_evidence_summary(context, validated),
-        model_identifier=record.model_identifier, generated_at=record.generated_at,
-        prompt_version=record.prompt_version, generation_parameters=record.generation_parameters,
-        generated_by_user_id=record.generated_by_user_id, edited_at=datetime.now(timezone.utc),
-        edited_by_user_id=actor.id, source_fingerprint=context.source_fingerprint, schema_version=1,
-    )
+    new_record = edited_copy(record, validated, _evidence_summary(context, validated), context.source_fingerprint,
+                             _version(db, context), actor, scope_type=scope_type, scope_id=scope_id)
     db.add(new_record)
     db.flush()
     _audit_aggregate(db, actor, new_record, context.scope_label, "edited")
@@ -220,14 +193,7 @@ def approve(db: Session, campaign_id: int, scope_type: str, scope_id: int | None
         validate_aggregate_ai_analysis(context, EmployeeAIAnalysis.model_validate(record.analysis), check_prose=False)
     except (AnalysisGenerationError, ValueError):
         raise HTTPException(status_code=409, detail="Analysis evidence is no longer valid; regenerate") from None
-    prior = _query(db, context).filter(models.AggregateAIAnalysis.is_current_approved.is_(True)).first()
-    if prior is not None:
-        prior.is_current_approved = False
-        db.flush()
-    record.status = "approved"
-    record.is_current_approved = True
-    record.approved_at = datetime.now(timezone.utc)
-    record.approved_by_user_id = actor.id
+    mark_approved(db, record, _query(db, context).filter(models.AggregateAIAnalysis.is_current_approved.is_(True)).first(), actor)
     _audit_aggregate(db, actor, record, context.scope_label, "approved")
     db.commit()
     db.refresh(record)

@@ -57,7 +57,8 @@ def capabilities(actor: models.User, db: Session, *, archived: bool) -> dict:
             "can_approve": permissions.has_permission(actor, db, APPROVE) and not archived, "ai_enabled": enabled}
 
 
-def _writable(context: EmployeeAnalysisContext, db: Session, actor: models.User, permission: str = GENERATE) -> None:
+def _writable(context, db: Session, actor: models.User, permission: str = GENERATE) -> None:
+    """Employee and aggregate contexts alike: the permission, and no changes in an archived campaign."""
     if not permissions.has_permission(actor, db, permission):
         raise HTTPException(status_code=403, detail="Analysis management permission required")
     if db.get(models.Campaign, context.campaign_id).is_archived:
@@ -101,7 +102,7 @@ def _record(db: Session, campaign_id: int, employee_id: int, analysis_id: int) -
     return item
 
 
-def _citations(analysis: EmployeeAIAnalysis) -> set[str]:
+def citations(analysis: EmployeeAIAnalysis) -> set[str]:
     return {evidence_id for finding in [analysis.overall_assessment, *analysis.strengths, *analysis.development_areas]
              for evidence_id in finding.supporting_evidence_ids}
 
@@ -111,7 +112,7 @@ def _evidence_summary(context: EmployeeAnalysisContext, analysis: EmployeeAIAnal
     written = {item.reference.evidence_id: item.response_text for item in context.qualitative_evidence
                if item.reference.category == "self"}
     peer_comments = {item.reference.evidence_id for item in context.qualitative_evidence if item.reference.category == "peer"}
-    cited = _citations(analysis)
+    cited = citations(analysis)
     result = {}
     for ref in context.evidence_references:
         if ref.evidence_id not in cited:
@@ -146,16 +147,43 @@ def _evidence_summary(context: EmployeeAnalysisContext, analysis: EmployeeAIAnal
     return result
 
 
+_SERIALIZED = ("id", "campaign_id", "version", "parent_analysis_id", "status", "is_current_approved",
+               "model_identifier", "prompt_version", "token_usage", "generated_at", "generated_by_user_id",
+               "edited_at", "edited_by_user_id", "approved_at", "approved_by_user_id", "schema_version")
+
+
+def serialize_version(item, fingerprint: str, *subject_fields: str) -> dict:
+    """An employee or aggregate analysis version; `outdated` compares it with the current source data."""
+    return {**{field: getattr(item, field) for field in (*_SERIALIZED, *subject_fields)},
+            "outdated": item.source_fingerprint != fingerprint, "analysis": item.analysis,
+            "evidence": item.evidence_summary}
+
+
 def _serialize(item: models.EmployeeAIAnalysis, fingerprint: str) -> dict:
-    return {"id": item.id, "campaign_id": item.campaign_id, "evaluatee_employee_id": item.evaluatee_employee_id,
-            "version": item.version, "parent_analysis_id": item.parent_analysis_id, "status": item.status,
-            "is_current_approved": item.is_current_approved, "outdated": item.source_fingerprint != fingerprint,
-            "analysis": item.analysis, "evidence": item.evidence_summary, "model_identifier": item.model_identifier,
-            "prompt_version": item.prompt_version, "token_usage": item.token_usage,
-            "generated_at": item.generated_at, "generated_by_user_id": item.generated_by_user_id,
-            "edited_at": item.edited_at, "edited_by_user_id": item.edited_by_user_id,
-            "approved_at": item.approved_at, "approved_by_user_id": item.approved_by_user_id,
-            "schema_version": item.schema_version}
+    return serialize_version(item, fingerprint, "evaluatee_employee_id")
+
+
+def edited_copy(record, content: EmployeeAIAnalysis, evidence: dict, fingerprint: str, version: int,
+                actor: models.User, **subject):
+    """HR's edit is saved as a new Draft version that keeps where the generated text came from."""
+    return type(record)(
+        **subject, campaign_id=record.campaign_id, version=version, parent_analysis_id=record.id, status="draft",
+        is_current_approved=False, analysis=content.model_dump(mode="json"), evidence_summary=evidence,
+        model_identifier=record.model_identifier, generated_at=record.generated_at,
+        prompt_version=record.prompt_version, generation_parameters=record.generation_parameters,
+        generated_by_user_id=record.generated_by_user_id, edited_at=datetime.now(timezone.utc),
+        edited_by_user_id=actor.id, source_fingerprint=fingerprint, schema_version=1)
+
+
+def mark_approved(db: Session, record, prior, actor: models.User) -> None:
+    """At most one approved version per subject is current."""
+    if prior is not None:
+        prior.is_current_approved = False
+        db.flush()
+    record.status = "approved"
+    record.is_current_approved = True
+    record.approved_at = datetime.now(timezone.utc)
+    record.approved_by_user_id = actor.id
 
 
 def list_analyses(db: Session, campaign_id: int, employee_id: int, *, actor: models.User) -> dict:
@@ -244,16 +272,8 @@ def edit(db: Session, campaign_id: int, employee_id: int, analysis_id: int,
     categories, statistics = _released_statistics(context)
     # HR's own wording is not held to the model's prose rules; cited facts and the quotation ban still apply.
     validated = _verify_analysis(content, categories, context, statistics, check_prose=False)
-    now = datetime.now(timezone.utc)
-    new_record = models.EmployeeAIAnalysis(
-        campaign_id=campaign_id, evaluatee_employee_id=employee_id, version=_version(db, campaign_id, employee_id),
-        parent_analysis_id=record.id, status="draft", is_current_approved=False,
-        analysis=validated.model_dump(mode="json"), evidence_summary=_evidence_summary(context, validated),
-        model_identifier=record.model_identifier, generated_at=record.generated_at,
-        prompt_version=record.prompt_version, generation_parameters=record.generation_parameters,
-        generated_by_user_id=record.generated_by_user_id, edited_at=now, edited_by_user_id=actor.id,
-        source_fingerprint=fingerprint, schema_version=1,
-    )
+    new_record = edited_copy(record, validated, _evidence_summary(context, validated), fingerprint,
+                             _version(db, campaign_id, employee_id), actor, evaluatee_employee_id=employee_id)
     db.add(new_record)
     db.flush()
     _audit_employee(db, actor, new_record, "edited")
@@ -277,18 +297,11 @@ def approve(db: Session, campaign_id: int, employee_id: int, analysis_id: int, *
         _verify_analysis(content, categories, context, statistics, check_prose=False)
     except (AnalysisGenerationError, ValueError):
         raise HTTPException(status_code=409, detail="Analysis evidence is no longer valid; regenerate") from None
-    prior = db.query(models.EmployeeAIAnalysis).filter(
+    mark_approved(db, record, db.query(models.EmployeeAIAnalysis).filter(
         models.EmployeeAIAnalysis.campaign_id == campaign_id,
         models.EmployeeAIAnalysis.evaluatee_employee_id == employee_id,
         models.EmployeeAIAnalysis.is_current_approved.is_(True),
-    ).first()
-    if prior is not None:
-        prior.is_current_approved = False
-        db.flush()
-    record.status = "approved"
-    record.is_current_approved = True
-    record.approved_at = datetime.now(timezone.utc)
-    record.approved_by_user_id = actor.id
+    ).first(), actor)
     _audit_employee(db, actor, record, "approved")
     db.commit()
     db.refresh(record)

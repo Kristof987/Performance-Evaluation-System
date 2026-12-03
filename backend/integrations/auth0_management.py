@@ -52,6 +52,11 @@ def send_password_reset(user_id: int, subject: str | None, email: str, db: Sessi
     else:
         request.requested_at = now
     db.commit()
+    _change_password_email(email)
+
+
+def _change_password_email(email: str) -> None:
+    """Auth0 sends its own e-mail with a link to set a new password."""
     provider_request("POST", f"{domain_url()}/dbconnections/change_password", json={
         "client_id": os.environ["AUTH0_CLIENT_ID"], "email": email,
         "connection": os.environ["AUTH0_DB_CONNECTION"],
@@ -108,9 +113,6 @@ def create_login(email: str) -> str:
 
 def send_set_password_email(email: str) -> None:
     try:
-        provider_request("POST", f"{domain_url()}/dbconnections/change_password", json={
-            "client_id": os.environ["AUTH0_CLIENT_ID"], "email": email,
-            "connection": os.environ["AUTH0_DB_CONNECTION"],
-        })
+        _change_password_email(email)
     except HTTPException:
         raise InvitationFailure("email_failed") from None

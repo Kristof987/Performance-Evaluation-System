@@ -123,11 +123,10 @@ def generate(request: schemas.FormAIGenerateRequest, db: Session,
                                      parameters={"provider": provider.name, "max_output_tokens": llm_settings.max_output_tokens,
                                                  "retries": FORM_RETRIES, **provider.sampling(FORM_TEMPERATURE)})
     for _attempt in range(3):
-        messages = [{"role": "developer", "content": _INSTRUCTIONS}]
+        instructions = [_INSTRUCTIONS]
         if feedback:
-            messages.append({"role": "developer", "content": "The previous draft did not pass validation: " + feedback[:600]
-                             + ". Generate a complete corrected draft with the SAME original description, language, evaluation type and question count range."})
-        instructions = [message["content"] for message in messages]
+            instructions.append("The previous draft did not pass validation: " + feedback[:600]
+                                + ". Generate a complete corrected draft with the SAME original description, language, evaluation type and question count range.")
         try:
             # The user waits for the draft, so only one automatic retry of transient failures.
             result = provider.generate_structured(instructions=instructions,
