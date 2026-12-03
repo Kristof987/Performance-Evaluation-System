@@ -42,6 +42,7 @@ services:
       AI_API_KEY: ${AI_API_KEY:-}
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_JSON_MODE: ${AI_JSON_MODE:-}
+      AI_REASONING_EFFORT: ${AI_REASONING_EFFORT:-}
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
       SMTP_STARTTLS: "false"

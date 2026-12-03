@@ -2,7 +2,8 @@
 
 Support for JSON schemas varies between these servers, so `json_mode` chooses between sending
 the schema itself and asking for a plain JSON object with the schema in the instructions.
-Either way the answer is validated against our own schema.
+Either way the answer is validated against our own schema. `reasoning_effort` is passed on only
+when configured (e.g. "none" for a local thinking model).
 """
 import json
 import logging
@@ -48,6 +49,7 @@ class OpenAICompatibleProvider:
                 response_format=response_format,
                 max_tokens=self.settings.max_output_tokens,
                 **self.sampling(temperature),
+                **({"reasoning_effort": self.settings.reasoning_effort} if self.settings.reasoning_effort else {}),
             )
         except APITimeoutError:
             raise LLMError("timeout") from None

@@ -48,6 +48,9 @@ class LLMSettings:
     # Only for openai_compatible: "schema" sends a JSON schema; "object" asks for any JSON object
     # and puts the schema in the instructions, for servers that support only that (e.g. DeepSeek).
     json_mode: str = "schema"
+    # Only for openai_compatible: sent as `reasoning_effort` when set. "none" switches a local
+    # thinking model off (Ollama), so its reasoning does not use up the context and output budget.
+    reasoning_effort: str | None = None
 
     def __repr__(self) -> str:  # never print the key
         return f"LLMSettings(provider={self.provider!r}, model={self.model!r}, base_url={self.base_url!r})"
@@ -140,6 +143,7 @@ def settings(model: str | None = None) -> LLMSettings:
     key, chosen = _api_key(provider), (model or configured_model() or "").strip()
     base_url = _env("AI_BASE_URL") or None
     json_mode = _env("AI_JSON_MODE", default="schema").lower()
+    reasoning_effort = _env("AI_REASONING_EFFORT").lower() or None
     if not key or not chosen or (provider == "openai_compatible" and not base_url):
         raise LLMError("not_configured")
     try:
@@ -150,4 +154,4 @@ def settings(model: str | None = None) -> LLMSettings:
     if not math.isfinite(timeout) or not 5 <= timeout <= 120 or not 256 <= max_tokens <= 4096 or json_mode not in JSON_MODES:
         raise LLMError("invalid_configuration")
     return LLMSettings(provider=provider, model=chosen, api_key=key, base_url=base_url, timeout=timeout,
-                       max_output_tokens=max_tokens, json_mode=json_mode)
+                       max_output_tokens=max_tokens, json_mode=json_mode, reasoning_effort=reasoning_effort)

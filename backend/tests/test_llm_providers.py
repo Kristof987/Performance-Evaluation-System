@@ -37,7 +37,7 @@ def fails_with(category, provider):
 
 @pytest.fixture(autouse=True)
 def clean_environment(monkeypatch):
-    for name in ("AI_PROVIDER", "AI_MODEL", "AI_API_KEY", "AI_BASE_URL", "AI_JSON_MODE", "AI_TIMEOUT_SECONDS",
+    for name in ("AI_PROVIDER", "AI_MODEL", "AI_API_KEY", "AI_BASE_URL", "AI_JSON_MODE", "AI_REASONING_EFFORT", "AI_TIMEOUT_SECONDS",
                  "AI_MAX_OUTPUT_TOKENS", "OPENAI_API_KEY", "OPENAI_ANALYSIS_MODEL",
                  "OPENAI_ANALYSIS_TIMEOUT_SECONDS", "OPENAI_ANALYSIS_MAX_OUTPUT_TOKENS"):
         monkeypatch.delenv(name, raising=False)
@@ -140,6 +140,22 @@ def test_compatible_server_gets_a_strict_schema_at_its_own_address(monkeypatch):
     assert request["response_format"]["type"] == "json_schema" and request["response_format"]["json_schema"]["strict"]
     assert [message["role"] for message in request["messages"]] == ["system", "system", "user"]
     assert (result.parsed, result.input_tokens, result.output_tokens) == (Answer(**GOOD), 12, 7)
+
+
+def test_reasoning_effort_is_sent_only_when_configured(monkeypatch):
+    calls = compatible_client(monkeypatch, json.dumps(GOOD))
+    ask(llm.provider_for(settings("openai_compatible", base_url="https://x")))
+    assert "reasoning_effort" not in calls[1]
+    calls = compatible_client(monkeypatch, json.dumps(GOOD))
+    ask(llm.provider_for(settings("openai_compatible", base_url="https://x", reasoning_effort="none")))
+    assert calls[1]["reasoning_effort"] == "none"
+
+
+def test_reasoning_effort_comes_from_the_environment(monkeypatch):
+    for name, value in {"AI_PROVIDER": "openai_compatible", "AI_API_KEY": "k", "AI_MODEL": "m",
+                        "AI_BASE_URL": "http://localhost:11434/v1", "AI_REASONING_EFFORT": "None"}.items():
+        monkeypatch.setenv(name, value)
+    assert llm.settings().reasoning_effort == "none"
 
 
 def test_json_object_mode_puts_the_schema_in_the_instructions(monkeypatch):

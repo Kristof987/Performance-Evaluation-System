@@ -6,6 +6,8 @@ Sends no evaluation data: only a fixed sentence. Prints the outcome, the time ta
     python -m scripts.llm_smoke_test --provider anthropic --model claude-sonnet-5-5 --key-env ANTHROPIC_API_KEY
     python -m scripts.llm_smoke_test --provider openai_compatible --model deepseek-chat \\
         --base-url https://api.deepseek.com --key-env DEEPSEEK_API_KEY --json-mode object
+    python -m scripts.llm_smoke_test --provider openai_compatible --model qwen3.5:4b \\
+        --base-url http://localhost:11434/v1 --key-env OLLAMA_API_KEY --reasoning-effort none
 """
 import argparse
 import os
@@ -29,6 +31,7 @@ def main() -> int:
     parser.add_argument("--key-env", help="name of the environment variable that holds the API key")
     parser.add_argument("--base-url")
     parser.add_argument("--json-mode", choices=("schema", "object"), default="schema")
+    parser.add_argument("--reasoning-effort", help='openai_compatible only, e.g. "none" to switch off a local thinking model')
     args = parser.parse_args()
     try:
         if args.provider:
@@ -37,7 +40,8 @@ def main() -> int:
                 print("Give --model and an environment variable with the key (--key-env).")
                 return 2
             chosen = llm.LLMSettings(provider=args.provider, model=args.model, api_key=key,
-                                     base_url=args.base_url, json_mode=args.json_mode)
+                                     base_url=args.base_url, json_mode=args.json_mode,
+                                     reasoning_effort=args.reasoning_effort)
         else:
             chosen = llm.settings()
         result = llm.provider_for(chosen).generate_structured(
