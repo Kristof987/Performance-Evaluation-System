@@ -12,10 +12,6 @@ export function evaluationTitle(evaluation: AssignedEvaluation): string {
     : `Evaluate ${evaluation.evaluateeName.trim() || 'employee'}`;
 }
 
-export function campaignStatus(evaluation: AssignedEvaluation) {
-  return evaluation.campaignStatus;
-}
-
 export function evaluationAvailable(evaluation: AssignedEvaluation) {
   return evaluation.campaignStatus === 'active' || evaluation.campaignStatus === 'review';
 }
@@ -37,7 +33,7 @@ export function dashboardWork(evaluations: AssignedEvaluation[]) {
   });
   const deadlines = actionable.filter((item) => item.dueDate !== null && !evaluationOverdue(item)).sort((a, b) =>
     (a.dueDate ?? '').localeCompare(b.dueDate ?? '') || a.id - b.id);
-  const upcoming = evaluations.filter((item) => evaluationStatus(item) !== 'Completed' && campaignStatus(item) === 'scheduled')
+  const upcoming = evaluations.filter((item) => evaluationStatus(item) !== 'Completed' && item.campaignStatus === 'scheduled')
     .sort((a, b) => a.campaignStartDate.localeCompare(b.campaignStartDate) || a.id - b.id);
   const history = evaluations.filter((item) => evaluationStatus(item) === 'Completed')
     .sort((a, b) => (b.finishDate ?? '').localeCompare(a.finishDate ?? '') || b.id - a.id);

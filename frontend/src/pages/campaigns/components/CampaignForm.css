@@ -11,22 +11,6 @@
 .campaign-page .campaign-modal-actions {
   grid-column: 1/-1;
 }
-.campaign-page .campaign-enabled-control {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  min-height: 44px;
-  padding: 9px 0;
-}
-.campaign-page .campaign-enabled-control input {
-  accent-color: var(--color-primary);
-  margin-top: 3px;
-}
-.campaign-page .campaign-enabled-control span {
-  display: grid;
-  gap: 3px;
-}
-.campaign-page .campaign-enabled-control small,
 .campaign-page .campaign-field-help,
 .campaign-page .campaign-form-guidance {
   color: var(--color-text-secondary);

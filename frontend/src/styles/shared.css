@@ -75,7 +75,6 @@ body:has([aria-modal="true"]:not([aria-hidden="true"] *)) {
   opacity: 0.55;
 }
 
-
 /* ------------------------------
    Form controls
 ------------------------------ */
@@ -127,7 +126,6 @@ textarea.form-control {
   resize: vertical;
 }
 
-
 /* ------------------------------
    Cards
 ------------------------------ */
@@ -141,7 +139,6 @@ textarea.form-control {
 .card-padded {
   padding: 18px;
 }
-
 
 /* ------------------------------
    Badges

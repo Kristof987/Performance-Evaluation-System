@@ -39,7 +39,6 @@
 }
 
 .my-evaluations-heading p,
-.my-evaluations-row small,
 .my-evaluations-empty {
   color: var(--color-text-secondary);
   margin: 0;
@@ -64,8 +63,7 @@
   font-weight: 700;
 }
 
-.my-evaluations-table,
-.my-evaluations-upcoming {
+.my-evaluations-table {
   display: flex;
   flex-direction: column;
 }
@@ -105,8 +103,7 @@
 }
 
 .my-evaluation-row span,
-.my-evaluation-row small,
-.my-evaluations-upcoming > span {
+.my-evaluation-row small {
   color: var(--color-text-secondary);
   font-size: 13px;
 }
@@ -127,7 +124,6 @@
   white-space: nowrap;
 }
 
-.my-evaluation-completed,
 .my-evaluation-muted {
   font-weight: 700;
   white-space: nowrap;
@@ -135,10 +131,6 @@
 
 .my-evaluation-muted {
   color: var(--color-text-muted) !important;
-}
-
-.my-evaluations-upcoming {
-  gap: 8px;
 }
 
 .btn-small {
