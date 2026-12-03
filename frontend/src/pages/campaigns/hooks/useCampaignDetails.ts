@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { useAppAuth } from '../../../auth/AppAuth';
-import { ApiAccessError } from '../../../auth/authenticated-api';
+import { ApiAccessError, ApiRequestError } from '../../../auth/authenticated-api';
 import { useToast } from '../../../components/feedback/feedback-context';
 import type {
   Campaign,
@@ -38,7 +38,6 @@ import {
   fetchCampaignDeletionEligibility,
   changeCampaignArchive,
   deleteCampaign,
-  CampaignRequestError,
   type CampaignLifecycleAction,
   updateCampaign,
   updateCampaignEvaluationMatrix,
@@ -371,14 +370,14 @@ export function useCampaignDetails(id: string | undefined) {
     } catch (error) {
       handleAuthError(error);
       if (routeVersion.current !== version) return;
-      if (error instanceof CampaignRequestError && error.status === 404) {
+      if (error instanceof ApiRequestError && error.status === 404) {
         setDestructiveAction(null);
         setCampaign(null);
         setCampaignError('Campaign not found. It may have been deleted.');
         return;
       }
       setDestructiveError(error instanceof Error ? error.message : 'Campaign could not be updated.');
-      if (error instanceof CampaignRequestError && error.status === 409) {
+      if (error instanceof ApiRequestError && error.status === 409) {
         try {
           const refreshed = await fetchCampaign(getAccessTokenSilently, campaign.id, new AbortController().signal);
           if (routeVersion.current !== version) return;

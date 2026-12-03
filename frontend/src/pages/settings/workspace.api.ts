@@ -1,4 +1,4 @@
-import { authenticatedApiFetch, type AccessTokenGetter } from '../../auth/authenticated-api';
+import { ApiRequestError, apiRequest, type AccessTokenGetter } from '../../auth/authenticated-api';
 
 export type WorkspaceSettings = {
   min_individual_peer_reviewers: number;
@@ -32,25 +32,19 @@ export type AuditEntry = {
   summary: string;
 };
 
-function detailMessage(body: unknown): string | null {
-  if (!body || typeof body !== 'object' || !('detail' in body)) return null;
-  const { detail } = body;
-  if (typeof detail === 'string') return detail;
-  if (Array.isArray(detail)) return 'Some values are out of range. Check the highlighted fields and try again.';
-  return null;
-}
-
-async function request<T>(getAccessToken: AccessTokenGetter, path: string, init?: RequestInit): Promise<T> {
-  const response = await authenticatedApiFetch(getAccessToken, path, init);
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    throw new Error(detailMessage(body) ?? 'Workspace settings request failed. Try again.');
+async function request<T>(getAccessToken: AccessTokenGetter, path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  try {
+    return await apiRequest<T>(getAccessToken, path, { fallback: 'Workspace settings request failed. Try again.', ...init });
+  } catch (error) {
+    // FastAPI reports out-of-range fields as a list, which has no single message to show.
+    if (error instanceof ApiRequestError && error.status === 422 && !error.detail) {
+      throw new Error('Some values are out of range. Check the highlighted fields and try again.', { cause: error });
+    }
+    throw error;
   }
-  return await response.json() as T;
 }
 
-const json = (method: string, body: unknown, signal?: AbortSignal): RequestInit =>
-  ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+const json = (method: string, body: unknown) => ({ method, json: body });
 
 export function fetchWorkspaceSettings(getAccessToken: AccessTokenGetter, signal?: AbortSignal) {
   return request<WorkspaceSettings>(getAccessToken, '/workspace/settings', { signal });

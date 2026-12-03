@@ -1,4 +1,4 @@
-import { authenticatedApiFetch, type AccessTokenGetter } from '../../auth/authenticated-api';
+import { apiRequest, type AccessTokenGetter } from '../../auth/authenticated-api';
 
 export type CompletionStatusSummary = {
   total_evaluations: number;
@@ -53,7 +53,7 @@ type CompletionStatusQuery = {
   pageSize: number;
 };
 
-export async function fetchCompletionStatus(getAccessToken: AccessTokenGetter, campaignId: number, query: CompletionStatusQuery, signal: AbortSignal): Promise<CompletionStatusResponse> {
+export function fetchCompletionStatus(getAccessToken: AccessTokenGetter, campaignId: number, query: CompletionStatusQuery, signal: AbortSignal) {
   const params = new URLSearchParams({
     sort: query.sort,
     order: query.order,
@@ -64,10 +64,6 @@ export async function fetchCompletionStatus(getAccessToken: AccessTokenGetter, c
   if (query.status !== '') params.set('status', query.status);
   if (query.overdueOnly) params.set('overdue_only', 'true');
 
-  const response = await authenticatedApiFetch(getAccessToken, `/campaigns/${campaignId}/completion-status?${params.toString()}`, { signal });
-  if (!response.ok) {
-    const fallback = response.status === 403 ? 'You are not authorized to view this campaign.' : response.status === 404 ? 'Campaign not found.' : 'Completion status could not be loaded.';
-    throw new Error(fallback);
-  }
-  return await response.json() as CompletionStatusResponse;
+  return apiRequest<CompletionStatusResponse>(getAccessToken, `/campaigns/${campaignId}/completion-status?${params}`,
+    { signal, fallback: 'Completion status could not be loaded.' });
 }

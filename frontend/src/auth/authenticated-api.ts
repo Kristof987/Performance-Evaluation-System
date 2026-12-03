@@ -11,7 +11,7 @@ export class ApiAccessError extends Error {
   }
 }
 
-export async function authenticatedApiFetch(
+async function authenticatedApiFetch(
   getAccessToken: AccessTokenGetter,
   path: string,
   init: RequestInit = {},
@@ -32,4 +32,41 @@ export async function authenticatedApiFetch(
     throw new ApiAccessError(response.status, detail);
   }
   return response;
+}
+
+/** A failed API call; the message is the server's `detail` (or `detail.message`) when it sent one. */
+export class ApiRequestError extends Error {
+  readonly status: number;
+  readonly detail: string | null;
+
+  constructor(status: number, detail: string | null, fallback: string) {
+    super(detail ?? fallback);
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+function errorDetail(body: unknown): string | null {
+  const detail = body && typeof body === 'object' && 'detail' in body ? body.detail : null;
+  if (typeof detail === 'string') return detail;
+  const message = detail && typeof detail === 'object' && 'message' in detail ? detail.message : null;
+  return typeof message === 'string' ? message : null;
+}
+
+/**
+ * Authenticated JSON request. `json` becomes the request body; a non-2xx answer throws
+ * ApiRequestError with the server's message, or `fallback` when it sent none.
+ */
+export async function apiRequest<T>(getAccessToken: AccessTokenGetter, path: string,
+  { json, fallback = 'The request failed. Try again.', ...init }: RequestInit & { json?: unknown; fallback?: string } = {}): Promise<T> {
+  if (json !== undefined) {
+    init.body = JSON.stringify(json);
+    init.headers = { 'Content-Type': 'application/json', ...init.headers };
+  }
+  const response = await authenticatedApiFetch(getAccessToken, path, init);
+  const text = await response.text();
+  let body: unknown = null;
+  try { body = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+  if (!response.ok) throw new ApiRequestError(response.status, errorDetail(body), fallback);
+  return body as T;
 }

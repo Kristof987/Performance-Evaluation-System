@@ -1,4 +1,4 @@
-import { authenticatedApiFetch, type AccessTokenGetter } from '../../../auth/authenticated-api';
+import { ApiRequestError, apiRequest, type AccessTokenGetter } from '../../../auth/authenticated-api';
 import type { AIAnalysis, AIAnalysisGenerationJob, AIAnalysisHistory, AIAnalysisScope, AnalysisVersion } from '../types/ai-analysis.types';
 
 const generationErrors: Record<string, string> = {
@@ -34,14 +34,13 @@ function basePath(scope: AIAnalysisScope) {
   }
 }
 
-async function request<T>(getAccessToken: AccessTokenGetter, path: string, init: RequestInit = {}): Promise<T> {
-  const response = await authenticatedApiFetch(getAccessToken, path, init);
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const detail = body && typeof body === 'object' && 'detail' in body && typeof body.detail === 'string' ? body.detail : null;
-    throw new Error(detail ? generationErrors[detail] ?? detail : 'AI analysis request failed.');
+async function request<T>(getAccessToken: AccessTokenGetter, path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  try {
+    return await apiRequest<T>(getAccessToken, path, { ...init, fallback: 'AI analysis request failed.' });
+  } catch (error) {
+    const known = error instanceof ApiRequestError && error.detail ? generationErrors[error.detail] : undefined;
+    throw known ? new Error(known, { cause: error }) : error;
   }
-  return response.json() as Promise<T>;
 }
 
 export function fetchAIAnalyses(getAccessToken: AccessTokenGetter, scope: AIAnalysisScope, signal: AbortSignal) {
@@ -62,7 +61,7 @@ export function fetchGenerationJob(getAccessToken: AccessTokenGetter, scope: AIA
 
 export function saveAIAnalysis(getAccessToken: AccessTokenGetter, scope: AIAnalysisScope, analysisId: number, analysis: AIAnalysis) {
   return request<AnalysisVersion>(getAccessToken, `${basePath(scope)}/${encodeURIComponent(analysisId)}`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(analysis),
+    method: 'PUT', json: analysis,
   });
 }
 

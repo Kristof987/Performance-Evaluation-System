@@ -1,4 +1,4 @@
-import { authenticatedApiFetch, type AccessTokenGetter } from '../../auth/authenticated-api';
+import { apiRequest, type AccessTokenGetter } from '../../auth/authenticated-api';
 
 export type Section = {
   id: number;
@@ -8,18 +8,8 @@ export type Section = {
   updated_at: string;
 };
 
-async function request<T>(getAccessToken: AccessTokenGetter, path: string, init?: RequestInit): Promise<T> {
-  const response = await authenticatedApiFetch(getAccessToken, `/sections${path}`, {
-    ...init,
-    headers: { ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
-  });
-  const body: unknown = await response.json().catch(() => null);
-  if (!response.ok) {
-    const detail = body && typeof body === 'object' && 'detail' in body ? body.detail : null;
-    throw new Error(typeof detail === 'string' ? detail : 'Sections could not be saved.');
-  }
-  return body as T;
-}
+const request = <T,>(getAccessToken: AccessTokenGetter, path: string, init: RequestInit & { json?: unknown } = {}) =>
+  apiRequest<T>(getAccessToken, `/sections${path}`, { fallback: 'Sections could not be saved.', ...init });
 
 export function fetchSections(getAccessToken: AccessTokenGetter, signal?: AbortSignal) {
   return request<Section[]>(getAccessToken, '?include_archived=true', { signal });
@@ -28,7 +18,7 @@ export function fetchSections(getAccessToken: AccessTokenGetter, signal?: AbortS
 export function saveSection(getAccessToken: AccessTokenGetter, sectionId: number | null, name: string) {
   return request<Section>(getAccessToken, sectionId === null ? '' : `/${sectionId}`, {
     method: sectionId === null ? 'POST' : 'PUT',
-    body: JSON.stringify({ name }),
+    json: { name },
   });
 }
 

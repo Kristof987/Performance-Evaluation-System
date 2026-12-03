@@ -1,6 +1,6 @@
 import { AlertCircle, ArrowUpRight } from 'lucide-react';
 import { ApiAccessError } from '../../../auth/authenticated-api';
-import { CampaignRequestError } from '../campaign.api';
+import { ApiRequestError } from '../../../auth/authenticated-api';
 import type { CampaignEvaluationMatrix, CampaignEvaluationRules, CampaignGroups, CampaignSelfEvaluations } from '../campaign.types';
 import './CampaignValidationPanel.css';
 
@@ -78,22 +78,22 @@ export function campaignFeedbackFromError(error: unknown, action: 'schedule' | '
     kind: 'authorization', title: 'Sign in again',
     description: 'Your session could not be verified. Sign in again before retrying.', issues: [],
   };
-  if (error instanceof CampaignRequestError && error.status >= 500) return {
+  if (error instanceof ApiRequestError && error.status >= 500) return {
     kind: 'server', title: 'Campaign could not be updated',
     description: 'The server could not complete this request. Your unsaved changes are still here; try again later.', issues: [],
   };
-  if (!(error instanceof CampaignRequestError) && (error instanceof TypeError || error instanceof Error && /network|fetch/i.test(error.message))) return {
+  if (!(error instanceof ApiRequestError) && (error instanceof TypeError || error instanceof Error && /network|fetch/i.test(error.message))) return {
     kind: 'network', title: 'Connection interrupted',
     description: 'Could not reach Mirra. Your unsaved changes are still here; check your connection and try again.', issues: [],
   };
 
-  const detail = error instanceof CampaignRequestError ? error.message : '';
+  const detail = error instanceof ApiRequestError ? error.message : '';
   if (/\b(traceback|sqlalchemy|integrityerror|stack trace)\b/i.test(detail)) return {
     kind: 'server', title: 'Campaign could not be updated',
     description: 'An unexpected server error occurred. Your unsaved changes are still here; try again later.', issues: [],
   };
   const match = /^(?:Invalid campaign configuration|Campaign configuration is invalid):\s*/i.exec(detail);
-  const isValidation = !!match || error instanceof CampaignRequestError && action !== 'unschedule' && (
+  const isValidation = !!match || error instanceof ApiRequestError && action !== 'unschedule' && (
     error.status === 400 || error.status === 409 && /^(?:Select |Selected groups|Scheduled campaigns|Campaign (?:start|end)|(?:Start|End) timestamp|Group \d+|Employee \d+|Form \d+|Assignment \d+|At least |No form rule)/i.test(detail)
   );
   if (isValidation) {
@@ -107,9 +107,9 @@ export function campaignFeedbackFromError(error: unknown, action: 'schedule' | '
   }
   return {
     kind: 'server', title: 'Campaign could not be updated',
-    description: error instanceof CampaignRequestError && error.status === 404
+    description: error instanceof ApiRequestError && error.status === 404
       ? 'This campaign could not be found. It may have been deleted.'
-      : error instanceof CampaignRequestError && error.status === 409
+      : error instanceof ApiRequestError && error.status === 409
         ? 'The campaign may have changed since it was opened. Review its current status and try again.'
         : 'An unexpected error occurred. Your unsaved changes are still here; try again.',
     issues: [],

@@ -1,4 +1,4 @@
-import { authenticatedApiFetch, type AccessTokenGetter } from '../../auth/authenticated-api';
+import { apiRequest, type AccessTokenGetter } from '../../auth/authenticated-api';
 
 export type CampaignReminder = {
   id: number | null;
@@ -22,19 +22,9 @@ export type CampaignEmailOverview = {
 
 type ManualReminderResult = { sent: number; failed: number; skipped_recently_reminded: number };
 
-async function request<T>(getAccessToken: AccessTokenGetter, path: string, init: RequestInit = {}): Promise<T> {
-  const response = await authenticatedApiFetch(getAccessToken, path, init);
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const detail = body && typeof body === 'object' && 'detail' in body ? body.detail : null;
-    throw new Error(typeof detail === 'string' ? detail : 'Campaign emails could not be updated.');
-  }
-  return (await response.json()) as T;
-}
-
-function json(method: string, body: unknown): RequestInit {
-  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-}
+const request = <T,>(getAccessToken: AccessTokenGetter, path: string, init: RequestInit & { json?: unknown } = {}) =>
+  apiRequest<T>(getAccessToken, path, { fallback: 'Campaign emails could not be updated.', ...init });
+const json = (method: string, body: unknown) => ({ method, json: body });
 
 export const fetchCampaignEmails = (getAccessToken: AccessTokenGetter, campaignId: number, signal?: AbortSignal) =>
   request<CampaignEmailOverview>(getAccessToken, `/campaigns/${campaignId}/emails`, { signal });

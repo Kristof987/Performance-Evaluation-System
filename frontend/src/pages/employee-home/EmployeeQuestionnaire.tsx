@@ -4,10 +4,10 @@ import AppLayout from '../layout/AppLayout';
 import { formatUserName } from '../layout/sidebar-user';
 import { useAppAuth } from '../../auth/AppAuth';
 import { usePageTitle } from '../../app/usePageTitle';
-import { ApiAccessError } from '../../auth/authenticated-api';
+import { ApiAccessError, ApiRequestError } from '../../auth/authenticated-api';
 import type { FormQuestion } from '../forms/forms.api';
 import { ChoiceRows, RatingChoices } from '../forms/QuestionnaireChoices';
-import { EmployeeEvaluationNotFoundError, fetchAssignedQuestionnaire, issuedQuestions, saveAssignedQuestionnaire, type AssignedQuestionnaire, type QuestionnaireAnswer } from './employee-home.api';
+import { fetchAssignedQuestionnaire, issuedQuestions, saveAssignedQuestionnaire, type AssignedQuestionnaire, type QuestionnaireAnswer } from './employee-home.api';
 import { evaluationAvailable, evaluationOverdue } from './employee-home.utils';
 import './employee-home.css';
 import './employee-questionnaire.css';
@@ -183,7 +183,7 @@ export default function EmployeeQuestionnaire() {
     } catch (cause) {
       if (requestVersion.current !== version) return;
       if (cause instanceof ApiAccessError && cause.status === 401) retryAuth0();
-      if (cause instanceof EmployeeEvaluationNotFoundError || cause instanceof ApiAccessError && cause.status === 403) {
+      if (cause instanceof ApiRequestError && cause.status === 404 || cause instanceof ApiAccessError && cause.status === 403) {
         setQuestionnaire(null);
         setAnswers([]);
         setDirty(false);

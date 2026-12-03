@@ -1,23 +1,11 @@
-import { authenticatedApiFetch, type AccessTokenGetter } from '../../../auth/authenticated-api';
+import { apiRequest, type AccessTokenGetter } from '../../../auth/authenticated-api';
 import type { AnswersIndex, EmployeeAnswers, CampaignDashboard, CampaignRatingDistribution, SectionQuestions, EmployeeReportDetail, EmployeeReportsOverview, GroupReportDetail, ReportCampaignOption, ReportQuestions, WrittenFeedbackResponse } from '../types/reports.types';
 
-async function requestReports<T>(getAccessToken: AccessTokenGetter, path: string, signal: AbortSignal, fallback: string): Promise<T> {
-  const response = await authenticatedApiFetch(getAccessToken, `/reports${path}`, { signal });
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const detail = body && typeof body === 'object' && 'detail' in body ? body.detail : null;
-    throw new Error(typeof detail === 'string' ? detail : fallback);
-  }
-  return response.json() as Promise<T>;
-}
+const requestReports = <T,>(getAccessToken: AccessTokenGetter, path: string, signal: AbortSignal, fallback: string) =>
+  apiRequest<T>(getAccessToken, `/reports${path}`, { signal, fallback });
 
 export function fetchReportCampaigns(getAccessToken: AccessTokenGetter, signal: AbortSignal) {
-  return requestReports<ReportCampaignOption[]>(
-    getAccessToken,
-    '/campaigns',
-    signal,
-    'Campaigns could not be loaded.',
-  );
+  return requestReports<ReportCampaignOption[]>(getAccessToken, '/campaigns', signal, 'Campaigns could not be loaded.');
 }
 
 export function fetchCampaignDashboard(getAccessToken: AccessTokenGetter, campaignId: number, signal: AbortSignal) {
@@ -49,30 +37,15 @@ export function fetchWrittenFeedback(getAccessToken: AccessTokenGetter, campaign
 }
 
 export function fetchGroupReportDetail(getAccessToken: AccessTokenGetter, campaignId: number, groupId: number, signal: AbortSignal) {
-  return requestReports<GroupReportDetail>(
-    getAccessToken,
-    `/campaigns/${encodeURIComponent(campaignId)}/groups/${encodeURIComponent(groupId)}`,
-    signal,
-    'Group report could not be loaded.',
-  );
+  return requestReports<GroupReportDetail>(getAccessToken, `/campaigns/${encodeURIComponent(campaignId)}/groups/${encodeURIComponent(groupId)}`, signal, 'Group report could not be loaded.');
 }
 
 export function fetchEmployeeReportsOverview(getAccessToken: AccessTokenGetter, campaignId: number, signal: AbortSignal) {
-  return requestReports<EmployeeReportsOverview>(
-    getAccessToken,
-    `/campaigns/${encodeURIComponent(campaignId)}/employees`,
-    signal,
-    'Employee reports could not be loaded.',
-  );
+  return requestReports<EmployeeReportsOverview>(getAccessToken, `/campaigns/${encodeURIComponent(campaignId)}/employees`, signal, 'Employee reports could not be loaded.');
 }
 
 export function fetchEmployeeReportDetail(getAccessToken: AccessTokenGetter, campaignId: number, employeeId: number, signal: AbortSignal) {
-  return requestReports<EmployeeReportDetail>(
-    getAccessToken,
-    `/campaigns/${encodeURIComponent(campaignId)}/employees/${encodeURIComponent(employeeId)}`,
-    signal,
-    'Employee report could not be loaded.',
-  );
+  return requestReports<EmployeeReportDetail>(getAccessToken, `/campaigns/${encodeURIComponent(campaignId)}/employees/${encodeURIComponent(employeeId)}`, signal, 'Employee report could not be loaded.');
 }
 
 export function fetchAnswersIndex(getAccessToken: AccessTokenGetter, campaignId: number, signal: AbortSignal) {

@@ -1,4 +1,4 @@
-import { authenticatedApiFetch, type AccessTokenGetter } from '../../auth/authenticated-api';
+import { apiRequest, type AccessTokenGetter } from '../../auth/authenticated-api';
 import type { FormQuestion } from '../forms/forms.api';
 
 type AssignedEvaluationResponse = {
@@ -54,8 +54,6 @@ export type IssuedBlock =
 export type AssignedQuestionnaire = { evaluation: AssignedEvaluation; blocks: IssuedBlock[]; answers: QuestionnaireAnswer[] };
 export const issuedQuestions = (blocks: IssuedBlock[]) => blocks.flatMap((block) => block.type === 'section' ? block.questions : [block.question]);
 
-export class EmployeeEvaluationNotFoundError extends Error {}
-
 function mapIssuedBlocks(questions: Array<IssuedBlock | FormQuestion>): IssuedBlock[] {
   return questions.map((item) => item.type === 'section' || item.type === 'question'
     ? item as IssuedBlock
@@ -100,61 +98,27 @@ function mapEmployeeDashboard(dashboard: EmployeeDashboardResponse): EmployeeDas
   };
 }
 
-async function requestApi<T>(getAccessToken: AccessTokenGetter, path: string, options: RequestInit, fallback: string): Promise<T> {
-  const response = await authenticatedApiFetch(getAccessToken, path, options);
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const detail =
-      body && typeof body === 'object' && 'detail' in body ? body.detail : null;
-    const message = typeof detail === 'string' ? detail : fallback;
-    throw response.status === 404 ? new EmployeeEvaluationNotFoundError(message) : new Error(message);
-  }
-  return response.json() as Promise<T>;
-}
+type QuestionnaireResponse = { evaluation: AssignedEvaluationResponse; questions: Array<IssuedBlock | FormQuestion>; answers: QuestionnaireAnswer[] };
+const mapQuestionnaire = (result: QuestionnaireResponse): AssignedQuestionnaire =>
+  ({ evaluation: mapAssignedEvaluation(result.evaluation), blocks: mapIssuedBlocks(result.questions), answers: result.answers });
 
-export async function fetchAssignedEvaluations(
-  getAccessToken: AccessTokenGetter,
-  userId: number,
-  signal: AbortSignal,
-): Promise<AssignedEvaluation[]> {
-  const evaluations = await requestApi<AssignedEvaluationResponse[]>(
-    getAccessToken,
-    `/users/${userId}/assigned-evaluations`,
-    { signal },
-    'Assigned evaluations could not be loaded.',
-  );
+export async function fetchAssignedEvaluations(getAccessToken: AccessTokenGetter, userId: number, signal: AbortSignal): Promise<AssignedEvaluation[]> {
+  const evaluations = await apiRequest<AssignedEvaluationResponse[]>(getAccessToken, `/users/${userId}/assigned-evaluations`,
+    { signal, fallback: 'Assigned evaluations could not be loaded.' });
   return evaluations.map(mapAssignedEvaluation);
 }
 
-export async function fetchEmployeeDashboard(
-  getAccessToken: AccessTokenGetter,
-  userId: number,
-  signal: AbortSignal,
-): Promise<EmployeeDashboard> {
-  return mapEmployeeDashboard(
-    await requestApi<EmployeeDashboardResponse>(
-      getAccessToken,
-      `/users/${userId}/employee-dashboard`,
-      { signal },
-      'Employee dashboard could not be loaded.',
-    ),
-  );
+export async function fetchEmployeeDashboard(getAccessToken: AccessTokenGetter, userId: number, signal: AbortSignal): Promise<EmployeeDashboard> {
+  return mapEmployeeDashboard(await apiRequest<EmployeeDashboardResponse>(getAccessToken, `/users/${userId}/employee-dashboard`,
+    { signal, fallback: 'Employee dashboard could not be loaded.' }));
 }
 
 export async function fetchAssignedQuestionnaire(getAccessToken: AccessTokenGetter, userId: number, evaluationId: number, signal: AbortSignal): Promise<AssignedQuestionnaire> {
-  const result = await requestApi<{ evaluation: AssignedEvaluationResponse; questions: Array<IssuedBlock | FormQuestion>; answers: QuestionnaireAnswer[] }>(
-    getAccessToken,
-    `/users/${userId}/assigned-evaluations/${evaluationId}`, { signal }, 'Questionnaire could not be loaded.',
-  );
-  return { evaluation: mapAssignedEvaluation(result.evaluation), blocks: mapIssuedBlocks(result.questions), answers: result.answers };
+  return mapQuestionnaire(await apiRequest<QuestionnaireResponse>(getAccessToken, `/users/${userId}/assigned-evaluations/${evaluationId}`,
+    { signal, fallback: 'Questionnaire could not be loaded.' }));
 }
 
 export async function saveAssignedQuestionnaire(getAccessToken: AccessTokenGetter, userId: number, evaluationId: number, answers: QuestionnaireAnswer[], submit: boolean): Promise<AssignedQuestionnaire> {
-  const result = await requestApi<{ evaluation: AssignedEvaluationResponse; questions: Array<IssuedBlock | FormQuestion>; answers: QuestionnaireAnswer[] }>(
-    getAccessToken,
-    `/users/${userId}/assigned-evaluations/${evaluationId}`,
-    { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answers, submit }) },
-    'Questionnaire could not be saved.',
-  );
-  return { evaluation: mapAssignedEvaluation(result.evaluation), blocks: mapIssuedBlocks(result.questions), answers: result.answers };
+  return mapQuestionnaire(await apiRequest<QuestionnaireResponse>(getAccessToken, `/users/${userId}/assigned-evaluations/${evaluationId}`,
+    { method: 'PUT', json: { answers, submit }, fallback: 'Questionnaire could not be saved.' }));
 }

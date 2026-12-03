@@ -1,4 +1,4 @@
-import { authenticatedApiFetch, type AccessTokenGetter } from '../../auth/authenticated-api';
+import { apiRequest, type AccessTokenGetter } from '../../auth/authenticated-api';
 
 export type ChoiceOption = {
   id: string;
@@ -129,134 +129,48 @@ function mapForm(form: FormResponse): ReviewForm {
   };
 }
 
-async function requestApi<T>(getAccessToken: AccessTokenGetter, path: string, options: RequestInit, fallback: string): Promise<T> {
-  const response = await authenticatedApiFetch(getAccessToken, path, options);
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const detail =
-      body && typeof body === 'object' && 'detail' in body ? body.detail : null;
-    throw new Error(typeof detail === 'string' ? detail : fallback);
-  }
-  return response.json() as Promise<T>;
-}
-
 export async function fetchForms(getAccessToken: AccessTokenGetter, signal: AbortSignal): Promise<ReviewForm[]> {
-  const forms = await requestApi<FormResponse[]>(getAccessToken, '/forms', { signal }, 'Forms could not be loaded.');
-  return forms.map(mapForm);
+  return (await apiRequest<FormResponse[]>(getAccessToken, '/forms', { signal, fallback: 'Forms could not be loaded.' })).map(mapForm);
 }
 
 export function generateAIForm(getAccessToken: AccessTokenGetter, request: AIGenerateRequest, signal: AbortSignal): Promise<AIGeneratedForm> {
-  return requestApi<AIGeneratedForm>(getAccessToken, '/forms/ai/generate', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(request), signal,
-  }, 'Questionnaire draft could not be generated.');
+  return apiRequest<AIGeneratedForm>(getAccessToken, '/forms/ai/generate',
+    { method: 'POST', json: request, signal, fallback: 'Questionnaire draft could not be generated.' });
 }
 
 export async function fetchFormTemplates(getAccessToken: AccessTokenGetter, signal: AbortSignal): Promise<ReviewForm[]> {
-  const templates = await requestApi<FormResponse[]>(
-    getAccessToken,
-    '/form-templates',
-    { signal },
-    'Templates could not be loaded.',
-  );
-  return templates.map(mapForm);
+  return (await apiRequest<FormResponse[]>(getAccessToken, '/form-templates', { signal, fallback: 'Templates could not be loaded.' })).map(mapForm);
 }
 
-export async function createFormTemplate(getAccessToken: AccessTokenGetter, form: ReviewFormValues): Promise<ReviewForm> {
-  return mapForm(
-    await requestApi<FormResponse>(
-      getAccessToken,
-      '/form-templates',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
-      },
-      'Template could not be saved.',
-    ),
-  );
-}
+const saveForm = async (getAccessToken: AccessTokenGetter, path: string, method: 'POST' | 'PUT', json: unknown, fallback: string) =>
+  mapForm(await apiRequest<FormResponse>(getAccessToken, path, { method, json, fallback }));
 
-export async function updateFormTemplate(getAccessToken: AccessTokenGetter, id: number, form: ReviewFormValues): Promise<ReviewForm> {
-  return mapForm(
-    await requestApi<FormResponse>(
-      getAccessToken,
-      `/form-templates/${id}`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
-      },
-      'Template could not be updated.',
-    ),
-  );
-}
+export const createFormTemplate = (getAccessToken: AccessTokenGetter, form: ReviewFormValues) =>
+  saveForm(getAccessToken, '/form-templates', 'POST', form, 'Template could not be saved.');
+
+export const updateFormTemplate = (getAccessToken: AccessTokenGetter, id: number, form: ReviewFormValues) =>
+  saveForm(getAccessToken, `/form-templates/${id}`, 'PUT', form, 'Template could not be updated.');
 
 export async function deleteFormTemplate(getAccessToken: AccessTokenGetter, id: number): Promise<void> {
-  await requestApi(getAccessToken, `/form-templates/${id}`, { method: 'DELETE' }, 'Template could not be deleted.');
+  await apiRequest(getAccessToken, `/form-templates/${id}`, { method: 'DELETE', fallback: 'Template could not be deleted.' });
 }
 
-export async function createForm(getAccessToken: AccessTokenGetter, form: ReviewFormValues): Promise<ReviewForm> {
-  return mapForm(
-    await requestApi<FormResponse>(
-      getAccessToken,
-      '/forms',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
-      },
-      'Form could not be saved.',
-    ),
-  );
-}
+export const createForm = (getAccessToken: AccessTokenGetter, form: ReviewFormValues) =>
+  saveForm(getAccessToken, '/forms', 'POST', form, 'Form could not be saved.');
 
-export async function createFormFromTemplate(
-  getAccessToken: AccessTokenGetter,
-  name: string,
-  description: string,
-  templateId: number,
-): Promise<ReviewForm> {
-  return mapForm(
-    await requestApi<FormResponse>(
-      getAccessToken,
-      '/forms',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name,
-          description,
-          source_template_id: templateId,
-        }),
-      },
-      'Form could not be created from template.',
-    ),
-  );
-}
+export const createFormFromTemplate = (getAccessToken: AccessTokenGetter, name: string, description: string, templateId: number) =>
+  saveForm(getAccessToken, '/forms', 'POST', { name, description, source_template_id: templateId }, 'Form could not be created from template.');
 
-export async function updateForm(getAccessToken: AccessTokenGetter, id: number, form: ReviewFormValues): Promise<ReviewForm> {
-  return mapForm(
-    await requestApi<FormResponse>(
-      getAccessToken,
-      `/forms/${id}`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
-      },
-      'Form could not be updated.',
-    ),
-  );
-}
+export const updateForm = (getAccessToken: AccessTokenGetter, id: number, form: ReviewFormValues) =>
+  saveForm(getAccessToken, `/forms/${id}`, 'PUT', form, 'Form could not be updated.');
 
 /** Unused forms are deleted; forms that finished campaigns use are archived. */
-export async function deleteForm(getAccessToken: AccessTokenGetter, id: number): Promise<{ deleted: boolean; archived: boolean }> {
-  return requestApi(getAccessToken, `/forms/${id}`, { method: 'DELETE' }, 'Form could not be deleted.');
+export function deleteForm(getAccessToken: AccessTokenGetter, id: number): Promise<{ deleted: boolean; archived: boolean }> {
+  return apiRequest(getAccessToken, `/forms/${id}`, { method: 'DELETE', fallback: 'Form could not be deleted.' });
 }
 
 export async function restoreForm(getAccessToken: AccessTokenGetter, id: number): Promise<ReviewForm> {
-  return mapForm(await requestApi<FormResponse>(getAccessToken, `/forms/${id}/restore`, { method: 'POST' }, 'Form could not be restored.'));
+  return mapForm(await apiRequest<FormResponse>(getAccessToken, `/forms/${id}/restore`, { method: 'POST', fallback: 'Form could not be restored.' }));
 }
 
 export type ExcelFormDraft = {
@@ -272,5 +186,5 @@ export type ExcelFormDraft = {
 export function importFormFromExcel(getAccessToken: AccessTokenGetter, file: File): Promise<{ errors: string[]; form: ExcelFormDraft | null }> {
   const body = new FormData();
   body.append('file', file);
-  return requestApi(getAccessToken, '/forms/import', { method: 'POST', body }, 'The Excel file could not be imported.');
+  return apiRequest(getAccessToken, '/forms/import', { method: 'POST', body, fallback: 'The Excel file could not be imported.' });
 }

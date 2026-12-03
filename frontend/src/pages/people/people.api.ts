@@ -1,6 +1,6 @@
 import { formatUserName } from '../layout/sidebar-user';
 
-import { authenticatedApiFetch, type AccessTokenGetter } from '../../auth/authenticated-api';
+import { apiRequest, type AccessTokenGetter } from '../../auth/authenticated-api';
 
 export type SignInStatus = 'Signed in' | 'Invited' | 'Invitation failed' | 'Not invited';
 
@@ -139,21 +139,12 @@ export function invitationErrorMessage(code: string | null) {
 }
 
 export async function resendInvitation(getAccessToken: AccessTokenGetter, employeeId: number): Promise<Employee> {
-  const response = await authenticatedApiFetch(getAccessToken, `/people/employees/${employeeId}/invitation`, {
-    method: 'POST',
-  });
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const detail = body && typeof body === 'object' && 'detail' in body ? body.detail : null;
-    throw new Error(typeof detail === 'string' ? detail : 'The invitation could not be sent.');
-  }
-  return mapEmployee((await response.json()) as PeopleEmployeeResponse);
+  return mapEmployee(await apiRequest<PeopleEmployeeResponse>(getAccessToken, `/people/employees/${employeeId}/invitation`,
+    { method: 'POST', fallback: 'The invitation could not be sent.' }));
 }
 
 export async function fetchPeople(getAccessToken: AccessTokenGetter, signal: AbortSignal) {
-  const response = await authenticatedApiFetch(getAccessToken, '/people', { signal });
-  if (!response.ok) throw new Error('People data could not be loaded.');
-  const people = (await response.json()) as PeopleResponse;
+  const people = await apiRequest<PeopleResponse>(getAccessToken, '/people', { signal, fallback: 'People data could not be loaded.' });
   return {
     employees: people.employees.map(mapEmployee),
     groups: people.groups.map(mapGroup),
@@ -170,104 +161,43 @@ export type CompanyRoleUsage = {
   archived: boolean;
 };
 
-async function companyRolesResponse(response: Response, fallback: string): Promise<CompanyRoleUsage[]> {
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const detail = body && typeof body === 'object' && 'detail' in body ? body.detail : null;
-    throw new Error(typeof detail === 'string' ? detail : fallback);
-  }
-  return (await response.json()) as CompanyRoleUsage[];
-}
-
-export async function fetchCompanyRoles(getAccessToken: AccessTokenGetter) {
-  return companyRolesResponse(await authenticatedApiFetch(getAccessToken, '/people/company-roles'),
-    'Company roles could not be loaded.');
+export function fetchCompanyRoles(getAccessToken: AccessTokenGetter) {
+  return apiRequest<CompanyRoleUsage[]>(getAccessToken, '/people/company-roles', { fallback: 'Company roles could not be loaded.' });
 }
 
 /** Deletes an unused role; a role that campaigns refer to is archived instead. */
-export async function deleteCompanyRole(getAccessToken: AccessTokenGetter, roleId: number) {
-  return companyRolesResponse(await authenticatedApiFetch(getAccessToken, `/people/company-roles/${roleId}`, {
-    method: 'DELETE',
-  }), 'The company role could not be removed.');
+export function deleteCompanyRole(getAccessToken: AccessTokenGetter, roleId: number) {
+  return apiRequest<CompanyRoleUsage[]>(getAccessToken, `/people/company-roles/${roleId}`,
+    { method: 'DELETE', fallback: 'The company role could not be removed.' });
 }
 
-export async function updateEmployeeSystemRole(getAccessToken: AccessTokenGetter, employeeId: number,
-  systemRoleId: number): Promise<NamedOption> {
-  const response = await authenticatedApiFetch(getAccessToken, `/people/employees/${employeeId}/system-role`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ system_role_id: systemRoleId }),
-  });
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const detail = body && typeof body === 'object' && 'detail' in body ? body.detail : null;
-    throw new Error(typeof detail === 'string' ? detail : 'The system role could not be changed.');
-  }
-  return (await response.json()) as NamedOption;
+export function updateEmployeeSystemRole(getAccessToken: AccessTokenGetter, employeeId: number, systemRoleId: number) {
+  return apiRequest<NamedOption>(getAccessToken, `/people/employees/${employeeId}/system-role`,
+    { method: 'PUT', json: { system_role_id: systemRoleId }, fallback: 'The system role could not be changed.' });
 }
+
+const employeeBody = (form: EmployeeFormValues) => ({ name: form.name, role: form.role, email: form.email, group_ids: form.groupIds });
+const groupBody = (form: GroupFormValues) => ({ name: form.name, description: form.description || null, leader_ids: form.leaderIds });
 
 export async function createEmployee(getAccessToken: AccessTokenGetter, form: EmployeeFormValues): Promise<Employee> {
-  const response = await authenticatedApiFetch(getAccessToken, '/people/employees', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      name: form.name,
-      role: form.role,
-      email: form.email,
-      group_ids: form.groupIds,
-    }),
-  });
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const detail =
-      body && typeof body === 'object' && 'detail' in body ? body.detail : null;
-    throw new Error(
-      typeof detail === 'string' ? detail : 'Employee could not be saved.',
-    );
-  }
-  return mapEmployee((await response.json()) as PeopleEmployeeResponse);
+  return mapEmployee(await apiRequest<PeopleEmployeeResponse>(getAccessToken, '/people/employees',
+    { method: 'POST', json: employeeBody(form), fallback: 'Employee could not be saved.' }));
 }
 
-export async function updateEmployee(
-  getAccessToken: AccessTokenGetter,
-  id: number,
-  form: EmployeeFormValues,
-): Promise<Employee> {
-  const response = await authenticatedApiFetch(getAccessToken, `/people/employees/${id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      name: form.name,
-      role: form.role,
-      email: form.email,
-      group_ids: form.groupIds,
-    }),
-  });
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const detail =
-      body && typeof body === 'object' && 'detail' in body ? body.detail : null;
-    throw new Error(
-      typeof detail === 'string' ? detail : 'Employee could not be updated.',
-    );
-  }
-  return mapEmployee((await response.json()) as PeopleEmployeeResponse);
+export async function updateEmployee(getAccessToken: AccessTokenGetter, id: number, form: EmployeeFormValues): Promise<Employee> {
+  return mapEmployee(await apiRequest<PeopleEmployeeResponse>(getAccessToken, `/people/employees/${id}`,
+    { method: 'PUT', json: employeeBody(form), fallback: 'Employee could not be updated.' }));
+}
+
+function upload(file: File): RequestInit {
+  const body = new FormData();
+  body.append('file', file);
+  return { method: 'POST', body };
 }
 
 export async function importEmployees(getAccessToken: AccessTokenGetter, file: File): Promise<EmployeeImportResult> {
-  const form = new FormData();
-  form.append('file', file);
-  const response = await authenticatedApiFetch(getAccessToken, '/people/employees/import', {
-    method: 'POST',
-    body: form,
-  });
-  const body = (await response.json().catch(() => null)) as
-    | { created_count?: number; errors?: string[]; detail?: string;
-      invitations_sent?: number; invitation_errors?: string[] }
-    | null;
-  if (!response.ok) {
-    throw new Error(body?.detail || 'Employees could not be imported.');
-  }
+  const body = await apiRequest<{ created_count?: number; errors?: string[]; invitations_sent?: number; invitation_errors?: string[] } | null>(
+    getAccessToken, '/people/employees/import', { ...upload(file), fallback: 'Employees could not be imported.' });
   return {
     createdCount: body?.created_count ?? 0,
     errors: body?.errors ?? [],
@@ -277,104 +207,27 @@ export async function importEmployees(getAccessToken: AccessTokenGetter, file: F
 }
 
 export async function createGroup(getAccessToken: AccessTokenGetter, form: GroupFormValues): Promise<Group> {
-  const response = await authenticatedApiFetch(getAccessToken, '/people/groups', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      name: form.name,
-      description: form.description || null,
-      leader_ids: form.leaderIds,
-    }),
-  });
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const detail =
-      body && typeof body === 'object' && 'detail' in body ? body.detail : null;
-    throw new Error(typeof detail === 'string' ? detail : 'Group could not be saved.');
-  }
-  return mapGroup((await response.json()) as PeopleGroupResponse);
+  return mapGroup(await apiRequest<PeopleGroupResponse>(getAccessToken, '/people/groups',
+    { method: 'POST', json: groupBody(form), fallback: 'Group could not be saved.' }));
 }
 
-export async function updateGroup(
-  getAccessToken: AccessTokenGetter,
-  id: number,
-  form: GroupFormValues,
-): Promise<Group> {
-  const response = await authenticatedApiFetch(getAccessToken, `/people/groups/${id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      name: form.name,
-      description: form.description || null,
-      leader_ids: form.leaderIds,
-    }),
-  });
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const detail =
-      body && typeof body === 'object' && 'detail' in body ? body.detail : null;
-    throw new Error(typeof detail === 'string' ? detail : 'Group could not be updated.');
-  }
-  return mapGroup((await response.json()) as PeopleGroupResponse);
+export async function updateGroup(getAccessToken: AccessTokenGetter, id: number, form: GroupFormValues): Promise<Group> {
+  return mapGroup(await apiRequest<PeopleGroupResponse>(getAccessToken, `/people/groups/${id}`,
+    { method: 'PUT', json: groupBody(form), fallback: 'Group could not be updated.' }));
 }
 
-export async function addGroupMember(
-  getAccessToken: AccessTokenGetter,
-  groupId: number,
-  employeeId: number,
-): Promise<Group> {
-  const response = await authenticatedApiFetch(getAccessToken, `/people/groups/${groupId}/members`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ employee_id: employeeId }),
-  });
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const detail =
-      body && typeof body === 'object' && 'detail' in body ? body.detail : null;
-    throw new Error(typeof detail === 'string' ? detail : 'Employee could not be added to the group.');
-  }
-  return mapGroup((await response.json()) as PeopleGroupResponse);
+export async function addGroupMember(getAccessToken: AccessTokenGetter, groupId: number, employeeId: number): Promise<Group> {
+  return mapGroup(await apiRequest<PeopleGroupResponse>(getAccessToken, `/people/groups/${groupId}/members`,
+    { method: 'POST', json: { employee_id: employeeId }, fallback: 'Employee could not be added to the group.' }));
 }
 
-export async function removeGroupMember(
-  getAccessToken: AccessTokenGetter,
-  groupId: number,
-  employeeId: number,
-): Promise<Group> {
-  const response = await authenticatedApiFetch(
-    getAccessToken,
-    `/people/groups/${groupId}/members/${employeeId}`,
-    { method: 'DELETE' },
-  );
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const detail =
-      body && typeof body === 'object' && 'detail' in body ? body.detail : null;
-    throw new Error(
-      typeof detail === 'string'
-        ? detail
-        : 'Employee could not be removed from the group.',
-    );
-  }
-  return mapGroup((await response.json()) as PeopleGroupResponse);
+export async function removeGroupMember(getAccessToken: AccessTokenGetter, groupId: number, employeeId: number): Promise<Group> {
+  return mapGroup(await apiRequest<PeopleGroupResponse>(getAccessToken, `/people/groups/${groupId}/members/${employeeId}`,
+    { method: 'DELETE', fallback: 'Employee could not be removed from the group.' }));
 }
 
 export async function importGroups(getAccessToken: AccessTokenGetter, file: File): Promise<GroupImportResult> {
-  const form = new FormData();
-  form.append('file', file);
-  const response = await authenticatedApiFetch(getAccessToken, '/people/groups/import', {
-    method: 'POST',
-    body: form,
-  });
-  const body = (await response.json().catch(() => null)) as
-    | { created_count?: number; errors?: string[]; detail?: string }
-    | null;
-  if (!response.ok) {
-    throw new Error(body?.detail || 'Groups could not be imported.');
-  }
-  return {
-    createdCount: body?.created_count ?? 0,
-    errors: body?.errors ?? [],
-  };
+  const body = await apiRequest<{ created_count?: number; errors?: string[] } | null>(
+    getAccessToken, '/people/groups/import', { ...upload(file), fallback: 'Groups could not be imported.' });
+  return { createdCount: body?.created_count ?? 0, errors: body?.errors ?? [] };
 }

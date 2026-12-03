@@ -1,4 +1,4 @@
-import { authenticatedApiFetch, type AccessTokenGetter } from '../../auth/authenticated-api';
+import { apiRequest, type AccessTokenGetter } from '../../auth/authenticated-api';
 
 export type SettingsGroup = {
   id: number;
@@ -20,14 +20,9 @@ export type AccountSettingsProfile = {
   profile_image_url?: string | null;
 };
 
-export async function fetchAccountSettingsProfile(
-  getAccessToken: AccessTokenGetter, signal: AbortSignal,
-): Promise<AccountSettingsProfile> {
-  const response = await authenticatedApiFetch(getAccessToken, '/me/account-settings/profile', { signal });
-  if (!response.ok) {
-    throw new Error(response.status === 404 ? 'Account profile could not be found.' : 'Account profile could not be loaded.');
-  }
-  return await response.json() as AccountSettingsProfile;
+export function fetchAccountSettingsProfile(getAccessToken: AccessTokenGetter, signal: AbortSignal) {
+  return apiRequest<AccountSettingsProfile>(getAccessToken, '/me/account-settings/profile',
+    { signal, fallback: 'Account profile could not be loaded.' });
 }
 
 export type SecuritySettings = {
@@ -38,14 +33,8 @@ export type SecuritySettings = {
   timezone: string;
 };
 
-async function settingsRequest<T>(getAccessToken: AccessTokenGetter, path: string, init?: RequestInit): Promise<T> {
-  const response = await authenticatedApiFetch(getAccessToken, path, init);
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(typeof body?.detail === 'string' ? body.detail : 'Settings request failed. Try again.');
-  }
-  return await response.json() as T;
-}
+const settingsRequest = <T,>(getAccessToken: AccessTokenGetter, path: string, init: RequestInit & { json?: unknown } = {}) =>
+  apiRequest<T>(getAccessToken, path, { fallback: 'Settings request failed. Try again.', ...init });
 
 export function fetchSecuritySettings(getAccessToken: AccessTokenGetter, signal: AbortSignal) {
   return settingsRequest<SecuritySettings>(getAccessToken, '/me/security', { signal });
@@ -72,9 +61,7 @@ export function fetchPreferences(getAccessToken: AccessTokenGetter, signal: Abor
 export function patchPreferences(
   getAccessToken: AccessTokenGetter, changes: Partial<Preferences>, signal?: AbortSignal,
 ) {
-  return settingsRequest<Preferences>(getAccessToken, '/me/preferences', {
-    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes), signal,
-  });
+  return settingsRequest<Preferences>(getAccessToken, '/me/preferences', { method: 'PATCH', json: changes, signal });
 }
 
 export const PROFILE_PHOTO_TYPES = ['image/jpeg', 'image/png'];
