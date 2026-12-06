@@ -25,10 +25,16 @@ type EmployeeDashboardResponse = {
   current_date: string;
   evaluations: AssignedEvaluationResponse[];
   restricted_campaigns: Array<{ campaign_id: number; campaign_name: string; campaign_status: 'paused' | 'closed' }>;
-  development_goals: DevelopmentGoals | null;
+  results: EmployeeResults | null;
 };
 
-export type DevelopmentGoals = { campaign_name: string; goals: Array<{ text: string; section_name: string | null }> };
+type ResultFinding = { text: string; section_name: string | null };
+export type EmployeeResults = {
+  campaign_name: string;
+  sections: Array<{ name: string; peer_score: number | null; self_score: number | null; previous_peer_score: number | null }>;
+  strengths: ResultFinding[];
+  development_areas: ResultFinding[];
+};
 
 export type AssignedEvaluation = {
   id: number;
@@ -67,7 +73,7 @@ type EmployeeDashboard = {
   currentDate: string;
   evaluations: AssignedEvaluation[];
   restrictedCampaigns: Array<{ campaignId: number; campaignName: string; status: 'paused' | 'closed' }>;
-  developmentGoals: DevelopmentGoals | null;
+  results: EmployeeResults | null;
 };
 
 function mapAssignedEvaluation(evaluation: AssignedEvaluationResponse): AssignedEvaluation {
@@ -99,7 +105,7 @@ function mapEmployeeDashboard(dashboard: EmployeeDashboardResponse): EmployeeDas
     restrictedCampaigns: (dashboard.restricted_campaigns ?? []).map((item) => ({
       campaignId: item.campaign_id, campaignName: item.campaign_name, status: item.campaign_status,
     })),
-    developmentGoals: dashboard.development_goals ?? null,
+    results: dashboard.results ?? null,
   };
 }
 

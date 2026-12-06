@@ -165,32 +165,55 @@ def get_employee_dashboard(*, user_id: int, db: Session, actor: models.User, emp
         "evaluations": evaluations,
         "restricted_campaigns": [{"campaign_id": row.id, "campaign_name": row.name,
                                    "campaign_status": row.status} for row in restricted_campaigns],
-        "development_goals": development_goals(employee, db),
+        "results": latest_results(employee, db),
     }
 
 
-def development_goals(employee: models.Employee, db: Session) -> dict | None:
-    """The development areas HR approved for the last closed campaign that evaluated the employee.
+def latest_results(employee: models.Employee, db: Session) -> dict | None:
+    """The employee's results from the last closed campaign that evaluated them, until the next one closes.
 
-    A later closed campaign replaces them, even one without an approved analysis. Only the short
-    assessment is shown: the reasoning cites scores and comments the employee may not see.
+    Section scores follow the same privacy thresholds as the reports. Strengths and development areas come
+    only from an analysis HR approved, and only their short assessment: the reasoning cites data the employee
+    may not see.
     """
-    campaign = (db.query(models.Campaign)
-                .join(models.FilledForm, models.FilledForm.campaign_id == models.Campaign.id)
-                .filter(models.FilledForm.evaluatee_id == employee.id,
-                        models.FilledForm.evaluator_id != employee.id,
-                        models.Campaign.status == models.CampaignStatus.CLOSED.value)
-                .filter(campaign_service.issued_snapshot_filter())
-                .order_by(models.Campaign.last_transition_at.desc().nulls_last(), models.Campaign.id.desc())
-                .first())
-    record = campaign and (db.query(models.EmployeeAIAnalysis)
-                           .filter_by(campaign_id=campaign.id, evaluatee_employee_id=employee.id, is_current_approved=True)
-                           .one_or_none())
-    if record is None or not record.analysis.get("development_areas"):
+    from services import reporting_service, section_scoring_service
+
+    campaigns = (db.query(models.Campaign)
+                 .join(models.FilledForm, models.FilledForm.campaign_id == models.Campaign.id)
+                 .filter(models.FilledForm.evaluatee_id == employee.id,
+                         models.FilledForm.evaluator_id != employee.id,
+                         models.Campaign.status == models.CampaignStatus.CLOSED.value)
+                 .filter(campaign_service.issued_snapshot_filter())
+                 .order_by(models.Campaign.last_transition_at.desc().nulls_last(), models.Campaign.id.desc())
+                 .distinct().limit(2).all())
+    if not campaigns:
         return None
-    goals = []
-    for area in record.analysis["development_areas"]:
-        sections = Counter(name for evidence_id in area["supporting_evidence_ids"]
-                           if (name := record.evidence_summary.get(evidence_id, {}).get("section_name")))
-        goals.append({"text": area["assessment"], "section_name": sections.most_common(1)[0][0] if sections else None})
-    return {"campaign_name": campaign.name, "goals": goals}
+
+    def scores(campaign: models.Campaign):
+        scored, names = reporting_service._section_report_data(reporting_service.campaign_report_rows(campaign.id, db), db)
+        return section_scoring_service.employee_scores(scored, campaign.id, employee.id), names
+
+    def released(result) -> float | None:
+        return result.score if result is not None and result.availability == "available" else None
+
+    current, names = scores(campaigns[0])
+    previous = scores(campaigns[1])[0] if len(campaigns) > 1 else None
+    sections = sorted(({"name": names.get(section_id) or reporting_service.UNNAMED_SECTION,
+                        "peer_score": released(result), "self_score": released(current.self_sections.get(section_id)),
+                        "previous_peer_score": released(previous.peer_sections.get(section_id)) if previous else None}
+                       for section_id, result in current.peer_sections.items()), key=lambda item: item["name"].lower())
+
+    record = (db.query(models.EmployeeAIAnalysis)
+              .filter_by(campaign_id=campaigns[0].id, evaluatee_employee_id=employee.id, is_current_approved=True)
+              .one_or_none())
+
+    def findings(kind: str) -> list[dict]:
+        items = []
+        for finding in record.analysis.get(kind, []) if record else []:
+            cited = Counter(name for evidence_id in finding["supporting_evidence_ids"]
+                            if (name := record.evidence_summary.get(evidence_id, {}).get("section_name")))
+            items.append({"text": finding["assessment"], "section_name": cited.most_common(1)[0][0] if cited else None})
+        return items
+
+    return {"campaign_name": campaigns[0].name, "sections": sections,
+            "strengths": findings("strengths"), "development_areas": findings("development_areas")}

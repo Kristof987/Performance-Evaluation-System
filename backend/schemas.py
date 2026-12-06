@@ -78,21 +78,30 @@ class EmployeeCampaignNotice(BaseModel):
     campaign_status: Literal["paused", "closed"]
 
 
-class DevelopmentGoal(BaseModel):
+class EmployeeResultFinding(BaseModel):
     text: str
     section_name: str | None = None
 
 
-class DevelopmentGoals(BaseModel):
+class EmployeeSectionResult(BaseModel):
+    name: str
+    peer_score: float | None = None
+    self_score: float | None = None
+    previous_peer_score: float | None = None
+
+
+class EmployeeResults(BaseModel):
     campaign_name: str
-    goals: list[DevelopmentGoal]
+    sections: list[EmployeeSectionResult]
+    strengths: list[EmployeeResultFinding]
+    development_areas: list[EmployeeResultFinding]
 
 
 class EmployeeDashboardResponse(BaseModel):
     current_date: date
     evaluations: list[AssignedEvaluationResponse]
     restricted_campaigns: list[EmployeeCampaignNotice] = Field(default_factory=list)
-    development_goals: DevelopmentGoals | None = None
+    results: EmployeeResults | None = None
 
 
 class PeopleGroupResponse(BaseModel):

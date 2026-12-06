@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import AppLayout from '../layout/AppLayout';
 import { useAppAuth } from '../../auth/AppAuth';
 import { ApiAccessError } from '../../auth/authenticated-api';
-import { fetchEmployeeDashboard, type AssignedEvaluation } from './employee-home.api';
+import { fetchEmployeeDashboard, type AssignedEvaluation, type EmployeeResults } from './employee-home.api';
 import { dashboardWork, evaluationOverdue, evaluationStatus, evaluationTitle, historyByCampaign } from './employee-home.utils';
 import './employee-home.css';
 import InlineMessage from '../../components/feedback/InlineMessage';
@@ -37,6 +37,56 @@ function EvaluationRow({ evaluation, upcoming = false }: { evaluation: AssignedE
   );
 }
 
+const score = (value: number | null) => value === null ? '–' : value.toFixed(1);
+
+function Trend({ current, previous }: { current: number | null; previous: number | null }) {
+  if (current === null || previous === null || Math.abs(current - previous) < 0.05) return null;
+  const up = current > previous;
+  return <span className={`employee-trend ${up ? 'up' : 'down'}`} title={`Previous campaign: ${score(previous)}`}>{up ? '▲' : '▼'} {Math.abs(current - previous).toFixed(1)}</span>;
+}
+
+function Findings({ title, items }: { title: string; items: EmployeeResults['strengths'] }) {
+  return (
+    <div className="employee-findings">
+      <h3>{title}</h3>
+      {items.length ? <ul>{items.map((item, index) => <li key={index}>
+        {item.section_name && <span>{item.section_name}</span>}
+        <p>{item.text}</p>
+      </li>)}</ul> : <p className="employee-plain-empty">Appears once HR has reviewed your results.</p>}
+    </div>
+  );
+}
+
+function ResultsCard({ results }: { results: EmployeeResults }) {
+  return (
+    <section className="card employee-dashboard-panel" aria-labelledby="employee-results-heading">
+      <div className="employee-panel-heading"><h2 id="employee-results-heading">Your results</h2><span>{results.campaign_name}</span></div>
+      <div className="employee-scores">
+        <div className="employee-scores-legend"><span className="peer">Colleagues</span><span className="self">Self</span></div>
+        {results.sections.map((section) => (
+          <div className="employee-score" key={section.name}>
+            <div className="employee-score-label">
+              <strong>{section.name}</strong>
+              {section.peer_score === null
+                ? <span className="employee-score-missing">Not enough reviews</span>
+                : <span>{score(section.peer_score)} <Trend current={section.peer_score} previous={section.previous_peer_score} /><small>self {score(section.self_score)}</small></span>}
+            </div>
+            {section.peer_score !== null && <>
+              <div className="employee-score-bar peer"><span style={{ width: `${(section.peer_score - 1) / 4 * 100}%` }} /></div>
+              {section.self_score !== null && <div className="employee-score-bar self"><span style={{ width: `${(section.self_score - 1) / 4 * 100}%` }} /></div>}
+            </>}
+          </div>
+        ))}
+      </div>
+      <div className="employee-findings-grid">
+        <Findings title="Strengths" items={results.strengths} />
+        <Findings title="Development goals" items={results.development_areas} />
+      </div>
+      <p className="employee-goals-source">Scores are on a 1–5 scale; the arrow compares with your previous campaign. Texts are based on your colleagues' feedback and reviewed by HR. Shown until your next campaign closes.</p>
+    </section>
+  );
+}
+
 type EmployeeHomeProps = { forceEmptyState?: boolean };
 
 export default function EmployeeHome({ forceEmptyState = false }: EmployeeHomeProps) {
@@ -53,7 +103,7 @@ export default function EmployeeHome({ forceEmptyState = false }: EmployeeHomePr
   const evaluations = dashboard?.evaluations ?? [];
   const restrictedCampaigns = dashboard?.restrictedCampaigns ?? [];
   const currentDate = dashboard?.currentDate ?? null;
-  const goals = forceEmptyState ? null : dashboard?.developmentGoals;
+  const results = forceEmptyState ? null : dashboard?.results ?? null;
   const loading = !forceEmptyState && user !== null && !dashboard && !error;
 
   const { actionable, nextDeadline, upcoming, history } = dashboardWork(forceEmptyState ? [] : evaluations);
@@ -78,29 +128,16 @@ export default function EmployeeHome({ forceEmptyState = false }: EmployeeHomePr
           </p>
         ))}
 
-        <div className="employee-work-overview">
-          <section className="card employee-dashboard-panel" aria-labelledby="employee-tasks-heading">
-            <div className="employee-panel-heading"><h2 id="employee-tasks-heading">Your tasks</h2>{!loading && !error && <span>{taskSummary}</span>}</div>
-            {loading ? <LoadingState variant="section" label="Loading evaluations" />
-              : error ? <InlineMessage tone="error">{error}</InlineMessage>
-              : actionable.length ? <div className="employee-compact-list">{actionable.map((item) => <EvaluationRow key={item.id} evaluation={item} />)}</div>
-              : <p className="employee-plain-empty">You're all caught up. New evaluations appear here when a campaign starts.</p>}
-            {!loading && !error && upcoming.length > 0 && <div className="employee-upcoming"><h3>Upcoming</h3><div className="employee-compact-list">{upcoming.map((item) => <EvaluationRow key={item.id} evaluation={item} upcoming />)}</div></div>}
-          </section>
+        <section className="card employee-dashboard-panel" aria-labelledby="employee-tasks-heading">
+          <div className="employee-panel-heading"><h2 id="employee-tasks-heading">Your tasks</h2>{!loading && !error && <span>{taskSummary}</span>}</div>
+          {loading ? <LoadingState variant="section" label="Loading evaluations" />
+            : error ? <InlineMessage tone="error">{error}</InlineMessage>
+            : actionable.length ? <div className="employee-compact-list">{actionable.map((item) => <EvaluationRow key={item.id} evaluation={item} />)}</div>
+            : <p className="employee-plain-empty">You're all caught up. New evaluations appear here when a campaign starts.</p>}
+          {!loading && !error && upcoming.length > 0 && <div className="employee-upcoming"><h3>Upcoming</h3><div className="employee-compact-list">{upcoming.map((item) => <EvaluationRow key={item.id} evaluation={item} upcoming />)}</div></div>}
+        </section>
 
-          <section className="card employee-dashboard-panel" aria-labelledby="employee-goals-heading">
-            <div className="employee-panel-heading"><h2 id="employee-goals-heading">Your development goals</h2>{goals && <span>{goals.campaign_name}</span>}</div>
-            {loading ? <LoadingState variant="section" label="Loading goals" />
-              : goals ? <>
-                <ol className="employee-goals">{goals.goals.map((goal, index) => <li key={index}>
-                  {goal.section_name && <span className="employee-goal-section">{goal.section_name}</span>}
-                  <p>{goal.text}</p>
-                </li>)}</ol>
-                <p className="employee-goals-source">Based on your colleagues' feedback and reviewed by HR. Valid until your next campaign closes.</p>
-              </>
-              : <p className="employee-plain-empty">Your development goals appear here once HR has reviewed a closed campaign you were evaluated in.</p>}
-          </section>
-        </div>
+        {results && <ResultsCard results={results} />}
 
         <section className="card employee-dashboard-panel" aria-labelledby="employee-history-heading">
           <div className="employee-panel-heading"><h2 id="employee-history-heading">History</h2></div>
