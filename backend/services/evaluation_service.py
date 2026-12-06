@@ -1,9 +1,10 @@
 """Filling in questionnaires: what an employee may see and edit, answer validation, drafts and submission."""
 
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 import models
@@ -26,7 +27,8 @@ def questionnaire_can_edit(campaign: models.Campaign, filled_form: models.Filled
             and filled_form.form_snapshot is not None)
 
 
-def list_employee_evaluations(employee: models.Employee, db: Session) -> list[dict]:
+def list_employee_evaluations(employee: models.Employee, db: Session, *, include_closed: bool = False) -> list[dict]:
+    """Open work in Active and Review; with `include_closed`, also what was submitted in Closed campaigns."""
     rows = (
         db.query(
             models.FilledForm,
@@ -51,7 +53,8 @@ def list_employee_evaluations(employee: models.Employee, db: Session) -> list[di
     now = datetime.now(timezone.utc)
     evaluations = []
     for filled_form, campaign, form, evaluatee in rows:
-        if campaign.status not in {models.CampaignStatus.ACTIVE.value, models.CampaignStatus.REVIEW.value} or campaign.is_archived:
+        closed = include_closed and campaign.status == models.CampaignStatus.CLOSED.value and filled_form.finish_date is not None
+        if (campaign.status not in {models.CampaignStatus.ACTIVE.value, models.CampaignStatus.REVIEW.value} and not closed) or campaign.is_archived:
             continue
         can_edit = questionnaire_can_edit(campaign, filled_form, now)
         if filled_form.finish_date is None and not can_edit:
@@ -146,15 +149,17 @@ def update_assigned_questionnaire(*, user_id: int, evaluation_id: int, payload: 
 def get_employee_dashboard(*, user_id: int, db: Session, actor: models.User, employee: models.Employee):
     if user_id != actor.id:
         raise HTTPException(status_code=404, detail="Assigned evaluations not found")
-    evaluations = list_employee_evaluations(employee, db)
+    evaluations = list_employee_evaluations(employee, db, include_closed=True)
+    # A closed campaign is only worth a notice while the questionnaires the employee never sent are recent news.
+    recently_closed = and_(models.Campaign.status == models.CampaignStatus.CLOSED.value,
+                           models.FilledForm.finish_date.is_(None),
+                           models.Campaign.last_transition_at >= datetime.now(timezone.utc) - timedelta(days=14))
     restricted_campaigns = (db.query(models.Campaign.id, models.Campaign.name, models.Campaign.status)
                             .join(models.FilledForm, models.FilledForm.campaign_id == models.Campaign.id)
                             .filter(models.FilledForm.evaluator_id == employee.id,
-                                    models.Campaign.status.in_([
-                                        models.CampaignStatus.PAUSED.value, models.CampaignStatus.CLOSED.value,
-                                     ]))
-                             .filter(campaign_service.issued_snapshot_filter())
-                             .distinct().all())
+                                    or_(models.Campaign.status == models.CampaignStatus.PAUSED.value, recently_closed))
+                            .filter(campaign_service.issued_snapshot_filter())
+                            .distinct().all())
     return {
         "current_date": campaign_today(),
         "evaluations": evaluations,

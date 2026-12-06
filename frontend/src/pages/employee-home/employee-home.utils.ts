@@ -39,3 +39,15 @@ export function dashboardWork(evaluations: AssignedEvaluation[]) {
     .sort((a, b) => (b.finishDate ?? '').localeCompare(a.finishDate ?? '') || b.id - a.id);
   return { actionable, completed, nextDeadline: deadlines[0] ?? null, upcoming, history };
 }
+
+/** Submitted evaluations per campaign, most recently submitted first. */
+export function historyByCampaign(history: AssignedEvaluation[]) {
+  const campaigns = new Map<number, { id: number; name: string; closed: boolean; items: AssignedEvaluation[] }>();
+  for (const item of history) {
+    const campaign = campaigns.get(item.campaignId)
+      ?? { id: item.campaignId, name: item.campaignName, closed: item.campaignStatus === 'closed', items: [] };
+    campaign.items.push(item);
+    campaigns.set(item.campaignId, campaign);
+  }
+  return [...campaigns.values()];
+}
