@@ -78,10 +78,21 @@ class EmployeeCampaignNotice(BaseModel):
     campaign_status: Literal["paused", "closed"]
 
 
+class DevelopmentGoal(BaseModel):
+    text: str
+    section_name: str | None = None
+
+
+class DevelopmentGoals(BaseModel):
+    campaign_name: str
+    goals: list[DevelopmentGoal]
+
+
 class EmployeeDashboardResponse(BaseModel):
     current_date: date
     evaluations: list[AssignedEvaluationResponse]
     restricted_campaigns: list[EmployeeCampaignNotice] = Field(default_factory=list)
+    development_goals: DevelopmentGoals | None = None
 
 
 class PeopleGroupResponse(BaseModel):

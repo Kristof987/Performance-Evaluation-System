@@ -54,6 +54,7 @@ export default function EmployeeHome({ forceEmptyState = false }: EmployeeHomePr
   const evaluations = dashboard?.evaluations ?? [];
   const restrictedCampaigns = dashboard?.restrictedCampaigns ?? [];
   const currentDate = dashboard?.currentDate ?? null;
+  const goals = forceEmptyState ? null : dashboard?.developmentGoals;
   const loading = !forceEmptyState && user !== null && !dashboard && !error;
 
   const { actionable, completed, nextDeadline, upcoming, history } = dashboardWork(forceEmptyState ? [] : evaluations);
@@ -94,8 +95,16 @@ export default function EmployeeHome({ forceEmptyState = false }: EmployeeHomePr
           </section>
 
           <section className="card employee-dashboard-panel employee-results-panel" aria-labelledby="employee-results-heading">
-            <div className="employee-panel-heading"><h2 id="employee-results-heading">Latest results</h2></div>
-            <p className="employee-plain-empty">No results published yet.<br />Your results will appear here when they're released.</p>
+            <div className="employee-panel-heading"><h2 id="employee-results-heading">Your development goals</h2></div>
+            {loading ? <LoadingState variant="section" label="Loading goals" />
+              : goals ? <>
+                <p className="employee-goals-source">From {goals.campaign_name}, based on your colleagues' feedback and reviewed by HR. They stay until your next campaign closes.</p>
+                <ol className="employee-goals">{goals.goals.map((goal, index) => <li key={index}>
+                  {goal.section_name && <span className="employee-goal-section">{goal.section_name}</span>}
+                  <p>{goal.text}</p>
+                </li>)}</ol>
+              </>
+              : <p className="employee-plain-empty">No development goals yet.<br />They appear here after a campaign you were evaluated in closes.</p>}
           </section>
         </div>
 

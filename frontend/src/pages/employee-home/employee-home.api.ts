@@ -25,7 +25,10 @@ type EmployeeDashboardResponse = {
   current_date: string;
   evaluations: AssignedEvaluationResponse[];
   restricted_campaigns: Array<{ campaign_id: number; campaign_name: string; campaign_status: 'paused' | 'closed' }>;
+  development_goals: DevelopmentGoals | null;
 };
+
+export type DevelopmentGoals = { campaign_name: string; goals: Array<{ text: string; section_name: string | null }> };
 
 export type AssignedEvaluation = {
   id: number;
@@ -64,6 +67,7 @@ type EmployeeDashboard = {
   currentDate: string;
   evaluations: AssignedEvaluation[];
   restrictedCampaigns: Array<{ campaignId: number; campaignName: string; status: 'paused' | 'closed' }>;
+  developmentGoals: DevelopmentGoals | null;
 };
 
 function mapAssignedEvaluation(evaluation: AssignedEvaluationResponse): AssignedEvaluation {
@@ -95,6 +99,7 @@ function mapEmployeeDashboard(dashboard: EmployeeDashboardResponse): EmployeeDas
     restrictedCampaigns: (dashboard.restricted_campaigns ?? []).map((item) => ({
       campaignId: item.campaign_id, campaignName: item.campaign_name, status: item.campaign_status,
     })),
+    developmentGoals: dashboard.development_goals ?? null,
   };
 }
 

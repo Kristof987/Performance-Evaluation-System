@@ -1,5 +1,6 @@
 """Filling in questionnaires: what an employee may see and edit, answer validation, drafts and submission."""
 
+from collections import Counter
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
@@ -159,4 +160,32 @@ def get_employee_dashboard(*, user_id: int, db: Session, actor: models.User, emp
         "evaluations": evaluations,
         "restricted_campaigns": [{"campaign_id": row.id, "campaign_name": row.name,
                                    "campaign_status": row.status} for row in restricted_campaigns],
+        "development_goals": development_goals(employee, db),
     }
+
+
+def development_goals(employee: models.Employee, db: Session) -> dict | None:
+    """The development areas HR approved for the last closed campaign that evaluated the employee.
+
+    A later closed campaign replaces them, even one without an approved analysis. Only the short
+    assessment is shown: the reasoning cites scores and comments the employee may not see.
+    """
+    campaign = (db.query(models.Campaign)
+                .join(models.FilledForm, models.FilledForm.campaign_id == models.Campaign.id)
+                .filter(models.FilledForm.evaluatee_id == employee.id,
+                        models.FilledForm.evaluator_id != employee.id,
+                        models.Campaign.status == models.CampaignStatus.CLOSED.value)
+                .filter(campaign_service.issued_snapshot_filter())
+                .order_by(models.Campaign.last_transition_at.desc().nulls_last(), models.Campaign.id.desc())
+                .first())
+    record = campaign and (db.query(models.EmployeeAIAnalysis)
+                           .filter_by(campaign_id=campaign.id, evaluatee_employee_id=employee.id, is_current_approved=True)
+                           .one_or_none())
+    if record is None or not record.analysis.get("development_areas"):
+        return None
+    goals = []
+    for area in record.analysis["development_areas"]:
+        sections = Counter(name for evidence_id in area["supporting_evidence_ids"]
+                           if (name := record.evidence_summary.get(evidence_id, {}).get("section_name")))
+        goals.append({"text": area["assessment"], "section_name": sections.most_common(1)[0][0] if sections else None})
+    return {"campaign_name": campaign.name, "goals": goals}
