@@ -11,6 +11,8 @@ export type AuthMe = {
   ai_enabled?: boolean;
   /** Business time zone; every date and time is shown in it. */
   timezone?: string;
+  /** A shared demo login: AI generation, email, Excel imports and workspace changes are turned off. */
+  demo_account?: boolean;
   employee: {
     id: number;
     full_name: string;

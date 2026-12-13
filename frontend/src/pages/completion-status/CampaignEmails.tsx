@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useApiResource } from '../../app/useApiResource';
 import { useAppAuth } from '../../auth/AppAuth';
+import { useDemoAccount } from '../../auth/useDemoAccount';
 import InlineMessage from '../../components/feedback/InlineMessage';
 import { useConfirm, useToast } from '../../components/feedback/feedback-context';
 import Pending from '../../components/feedback/Pending';
@@ -120,6 +121,7 @@ function ReminderDialog({ campaignId, onClose, onSent }: {
 export default function CampaignEmails({ campaignId, isActive, hasEndDate }: { campaignId: number; isActive: boolean; hasEndDate: boolean }) {
   const dates = useDates();
   const { state, getAccessToken } = useAppAuth();
+  const demoAccount = useDemoAccount();
   const canManage = state.status === 'authenticated' && state.user.permissions.includes('campaigns.manage');
   const [days, setDays] = useState('3');
   const [busy, setBusy] = useState(false);
@@ -166,7 +168,7 @@ export default function CampaignEmails({ campaignId, isActive, hasEndDate }: { c
         <h2 id={`campaignEmailsTitle-${campaignId}`}>Email reminders</h2>
         <p>Everyone with evaluations gets an email when the campaign opens, then the reminders below.</p>
       </div>
-      {canManage && data && <button className="btn btn-primary" type="button" disabled={sendBlocked || busy}
+      {canManage && !demoAccount && data && <button className="btn btn-primary" type="button" disabled={sendBlocked || busy}
         title={!isActive ? 'Reminders can be sent while the campaign is active.' : data.open_recipients === 0 ? 'Everyone has finished.' : undefined}
         onClick={() => setDialogOpen(true)}>Send reminder…</button>}
     </div>

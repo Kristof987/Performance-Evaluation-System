@@ -446,3 +446,29 @@
     width: 28px;
   }
 }
+
+/* The shared demo login: a small reminder of what is turned off. */
+.demo-account-badge {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  z-index: 1000;
+  margin: 0;
+  padding: 4px 12px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: #1f2937;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
+  color: #f9fafb;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+@media (max-width: 720px) {
+  .demo-account-badge { top: auto; bottom: 8px; white-space: normal; text-align: center; max-width: calc(100vw - 24px); }
+}
+
+@media print {
+  .demo-account-badge { display: none; }
+}

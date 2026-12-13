@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 import models
 import schemas
-from api.dependencies import get_db, require_permission
+from api.dependencies import deny_demo_account, get_db, require_permission
 from services import (
     ai_form_generation_service,
     form_import_service,
@@ -22,7 +22,7 @@ def get_forms(db: Session = Depends(get_db),
     return form_service.get_forms(db=db)
 
 
-@router.post("/forms/ai/generate", response_model=schemas.FormAIGenerateResponse)
+@router.post("/forms/ai/generate", response_model=schemas.FormAIGenerateResponse, dependencies=[Depends(deny_demo_account)])
 def generate_form_draft(request: schemas.FormAIGenerateRequest, db: Session = Depends(get_db),
                         manager: models.User = Depends(require_permission("forms.manage"))):
     workspace_settings_service.require_ai_enabled(db)
@@ -57,7 +57,7 @@ def get_form_templates(db: Session = Depends(get_db),
     return form_service.get_form_templates(db=db)
 
 
-@router.post("/forms/import", response_model=schemas.FormImportResponse)
+@router.post("/forms/import", response_model=schemas.FormImportResponse, dependencies=[Depends(deny_demo_account)])
 def import_form_from_excel(file: UploadFile = File(...), db: Session = Depends(get_db),
                            actor: models.User = Depends(require_permission("forms.manage"))):
     """Read a filled-in form template into a draft; the editor saves it as a form or a template."""

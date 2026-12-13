@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 import models
 import schemas
-from api.dependencies import get_db, require_permission
+from api.dependencies import deny_demo_account, get_db, require_permission
 from services import people_import_service, people_service
 
 router = APIRouter()
@@ -52,7 +52,7 @@ def update_people_employee_system_role(employee_id: int, update: schemas.Employe
     return people_service.update_people_employee_system_role(employee_id=employee_id, update=update, db=db, actor=actor)
 
 
-@router.post("/people/employees/{employee_id}/invitation", response_model=schemas.PeopleEmployeeResponse)
+@router.post("/people/employees/{employee_id}/invitation", response_model=schemas.PeopleEmployeeResponse, dependencies=[Depends(deny_demo_account)])
 def resend_employee_invitation(employee_id: int, db: Session = Depends(get_db),
                                actor: models.User = Depends(require_permission("employees.manage"))):
     return people_service.resend_employee_invitation(employee_id=employee_id, db=db, actor=actor)
@@ -89,13 +89,13 @@ def remove_people_group_member(
     return people_service.remove_people_group_member(group_id=group_id, employee_id=employee_id, db=db)
 
 
-@router.post("/people/groups/import", response_model=schemas.PeopleGroupImportResponse)
+@router.post("/people/groups/import", response_model=schemas.PeopleGroupImportResponse, dependencies=[Depends(deny_demo_account)])
 def import_people_groups(file: UploadFile = File(...), db: Session = Depends(get_db),
                          _group_manager: models.User = Depends(require_permission("groups.manage"))):
     return people_import_service.import_people_groups(file=file, db=db)
 
 
-@router.post("/people/employees/import", response_model=schemas.PeopleEmployeeImportResponse)
+@router.post("/people/employees/import", response_model=schemas.PeopleEmployeeImportResponse, dependencies=[Depends(deny_demo_account)])
 def import_people_employees(file: UploadFile = File(...), db: Session = Depends(get_db),
                             actor: models.User = Depends(require_permission("employees.manage"))):
     return people_import_service.import_people_employees(file=file, db=db, actor=actor)

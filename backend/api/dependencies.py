@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 import models
 from database import SessionLocal
 from integrations.auth0 import bearer_scheme, get_verified_auth0_sub
-from services import permissions
+from services import demo_account, permissions
 
 
 def get_db():
@@ -50,6 +50,11 @@ def get_current_employee(user: models.User = Depends(get_current_user)) -> model
     if employee is None or not employee.is_active:
         raise HTTPException(status_code=403, detail="No active employee profile is linked to this account")
     return employee
+
+
+def deny_demo_account(user: models.User = Depends(get_current_user)) -> None:
+    """Route dependency for actions a shared demo login must not take (see services/demo_account.py)."""
+    demo_account.require_not_demo(user)
 
 
 def require_permission(*permission_names: str) -> Callable[..., models.User]:

@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 import models
 import schemas
-from api.dependencies import get_db, require_permission
+from api.dependencies import deny_demo_account, get_db, require_permission
 from services import campaign_reminder_service
 
 router = APIRouter()
@@ -48,7 +48,7 @@ def update_campaign_launch_email(campaign_id: int, payload: schemas.CampaignLaun
     return campaign_reminder_service.update_campaign_launch_email(campaign_id=campaign_id, payload=payload, db=db, actor=actor)
 
 
-@router.post("/campaigns/{campaign_id}/emails/send", response_model=schemas.CampaignManualReminderResult)
+@router.post("/campaigns/{campaign_id}/emails/send", response_model=schemas.CampaignManualReminderResult, dependencies=[Depends(deny_demo_account)])
 def send_campaign_reminder_now(campaign_id: int, payload: schemas.CampaignManualReminder, db: Session = Depends(get_db),
                                actor: models.User = Depends(require_permission("campaigns.manage"))):
     campaign = campaign_reminder_service.campaign_for_emails(campaign_id, db)

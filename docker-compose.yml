@@ -49,6 +49,7 @@ services:
       SMTP_FROM: compass@localhost
       SMTP_FROM_NAME: Mirra
       FRONTEND_URL: http://localhost:5173
+      DEMO_ACCOUNT_EMAILS: ${DEMO_ACCOUNT_EMAILS:-}
 
     depends_on:
       - db
@@ -71,6 +72,7 @@ services:
       SMTP_FROM: compass@localhost
       SMTP_FROM_NAME: Mirra
       FRONTEND_URL: http://localhost:5173
+      DEMO_ACCOUNT_EMAILS: ${DEMO_ACCOUNT_EMAILS:-}
     depends_on:
       - db
       - mailpit

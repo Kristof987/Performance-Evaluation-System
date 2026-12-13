@@ -2,6 +2,7 @@ import { Navigate, useParams } from 'react-router';
 import { useApiResource } from '../../app/useApiResource';
 import AppLayout from '../layout/AppLayout';
 import { useAppAuth } from '../../auth/AppAuth';
+import { useDemoAccount } from '../../auth/useDemoAccount';
 import { ApiAccessError } from '../../auth/authenticated-api';
 import SettingsNavigation from './SettingsNavigation';
 import { canOpenSection, isSettingsSection, SETTINGS_GROUPS } from './settings-sections';
@@ -24,6 +25,7 @@ import LoadingState from '../../components/feedback/LoadingState';
 export default function SettingsPage() {
   const { section } = useParams();
   const { state, getAccessToken } = useAppAuth();
+  const demoAccount = useDemoAccount();
   const preferenceState = usePreferences();
   const userId = state.status === 'authenticated' ? state.user.id : null;
   const permissions = state.status === 'authenticated' ? state.user.permissions : [];
@@ -53,10 +55,14 @@ export default function SettingsPage() {
         <div className="settings-content">
           {userId === null && <InlineMessage tone="error">Sign in again to view settings.</InlineMessage>}
           {userId !== null && workspace && <>
-            {section === 'privacy' && <PrivacySettings />}
-            {section === 'emails' && <EmailReminderSettings />}
-            {section === 'ai' && <AISettings />}
-            {section === 'permissions' && <PermissionsSettings />}
+            {demoAccount && section !== 'audit' && <InlineMessage tone="info">Read-only in the demo account: workspace settings can be viewed but not changed.</InlineMessage>}
+            {/* The demo login reads workspace settings; a disabled fieldset turns off every control and Save. */}
+            <fieldset className="settings-readonly-fieldset" disabled={demoAccount}>
+              {section === 'privacy' && <PrivacySettings />}
+              {section === 'emails' && <EmailReminderSettings />}
+              {section === 'ai' && <AISettings />}
+              {section === 'permissions' && <PermissionsSettings />}
+            </fieldset>
             {section === 'audit' && <AuditLogSettings />}
           </>}
           {!workspace && loading && <LoadingState variant="page" label="Loading settings" />}

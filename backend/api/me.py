@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 import models
 import schemas
-from api.dependencies import get_db, require_permission
+from api.dependencies import deny_demo_account, get_db, require_permission
 from integrations import auth0_management
 from services import account_service, preferences_service, profile_photo_service
 
@@ -26,7 +26,7 @@ def get_my_account_settings_profile(db: Session = Depends(get_db),
     return account_service.account_profile(actor.id, db)
 
 
-@router.put("/me/profile-photo", response_model=schemas.ProfilePhotoResponse)
+@router.put("/me/profile-photo", response_model=schemas.ProfilePhotoResponse, dependencies=[Depends(deny_demo_account)])
 def upload_my_profile_photo(file: UploadFile = File(...), db: Session = Depends(get_db),
                             actor: models.User = Depends(require_permission("settings.manage_self"))):
     # Only ever the caller's own employee: the route has no ID that could point at someone else.
@@ -58,7 +58,7 @@ def get_my_security(actor: models.User = Depends(require_permission("settings.re
     return account_service.get_my_security(actor=actor)
 
 
-@router.post("/me/security/password-reset", response_model=schemas.SettingsActionResponse)
+@router.post("/me/security/password-reset", response_model=schemas.SettingsActionResponse, dependencies=[Depends(deny_demo_account)])
 def reset_my_password(db: Session = Depends(get_db),
                       actor: models.User = Depends(require_permission("settings.manage_self"))):
     auth0_management.send_password_reset(actor.id, actor.auth0_user_id, actor.email, db)

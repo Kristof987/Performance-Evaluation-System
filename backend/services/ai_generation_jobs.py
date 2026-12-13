@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import models
-from services import reporting_service
+from services import demo_account, reporting_service
 from services import workspace_settings_service
 from services.ai_analysis_service import build_employee_analysis_context
 from services.ai_generation_service import AnalysisGenerationError, model_override
@@ -58,6 +58,7 @@ def _serialize(job: models.AIAnalysisGenerationJob) -> dict:
 
 def start(db: Session, campaign_id: int, scope_type: str, scope_id: int | None, *, actor: models.User) -> dict:
     _subject_query(db, campaign_id, scope_type, scope_id)
+    demo_account.require_not_demo(actor)  # every generation is a paid provider call
     _check_can_generate(db, campaign_id, scope_type, scope_id, actor)
     workspace_settings_service.require_ai_enabled(db)
     active = _subject_query(db, campaign_id, scope_type, scope_id).filter(models.AIAnalysisGenerationJob.status.in_(ACTIVE))

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 import models
-from api.dependencies import get_db, require_permission
+from api.dependencies import deny_demo_account, get_db, require_permission
 from services import (
     ai_aggregate_workflow_service,
     ai_generation_jobs,
@@ -26,7 +26,7 @@ def get_employee_ai_analyses(
     return ai_workflow_service.list_analyses(db, campaign_id, employee_id, actor=actor)
 
 
-@router.post("/reports/campaigns/{campaign_id}/employees/{employee_id}/ai-analysis/generate", status_code=202)
+@router.post("/reports/campaigns/{campaign_id}/employees/{employee_id}/ai-analysis/generate", status_code=202, dependencies=[Depends(deny_demo_account)])
 def generate_employee_ai_report(
     campaign_id: int, employee_id: int, db: Session = Depends(get_db),
     actor: models.User = Depends(require_permission("ai_analysis.generate")),
@@ -115,7 +115,7 @@ def _register_aggregate_ai_routes(scope_type: str, route: str) -> None:
 
     router.add_api_route(route, history, methods=["GET"], name=f"get_{scope_type}_ai_analysis")
     router.add_api_route(f"{route}/generate", generate, methods=["POST"], status_code=202,
-                      name=f"generate_{scope_type}_ai_analysis")
+                      name=f"generate_{scope_type}_ai_analysis", dependencies=[Depends(deny_demo_account)])
     router.add_api_route(f"{route}/generation-job", latest_job, methods=["GET"], name=f"latest_{scope_type}_ai_generation_job")
     router.add_api_route(f"{route}/generation-job/{{job_id}}", job_status, methods=["GET"],
                       name=f"get_{scope_type}_ai_generation_job")

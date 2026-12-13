@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 import models
 from services.permissions import permission_names
 from integrations import auth0_management
-from services import workspace_settings_service
+from services import demo_account, workspace_settings_service
 from business_calendar import BUSINESS_TIMEZONE
 
 
@@ -78,7 +78,7 @@ def get_auth_me(*, user: models.User, db: Session):
             "system_role_id": user.system_role_id, "system_role_name": roles.system_role_name,
             "permissions": sorted(permission_names(user, db)),
             "is_active": user.is_active, "ai_enabled": workspace_settings_service.ai_enabled(db),
-            "timezone": BUSINESS_TIMEZONE.key,
+            "timezone": BUSINESS_TIMEZONE.key, "demo_account": demo_account.is_demo(user),
             "employee": {"id": employee.id, "full_name": employee.full_name,
                          "company_role_id": employee.company_role_id,
                          "company_role_name": roles.company_role_name,
@@ -121,5 +121,6 @@ def get_my_security(*, actor: models.User):
     subject = actor.auth0_user_id or ""
     provider = subject.split("|", 1)[0]
     return {"sign_in_method": "auth0", "identity_provider": "Auth0 database" if provider == "auth0" else provider,
-            "password_reset_available": subject.startswith("auth0|") and auth0_management.password_reset_available(),
+            "password_reset_available": (subject.startswith("auth0|") and auth0_management.password_reset_available()
+                                         and not demo_account.is_demo(actor)),
             "last_login": actor.last_login, "timezone": BUSINESS_TIMEZONE.key}

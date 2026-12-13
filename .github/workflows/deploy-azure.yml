@@ -7,7 +7,8 @@ name: Deploy to Azure
 #
 # Repository secrets: AZURE_CREDENTIALS, DATABASE_URL, GHCR_USERNAME, GHCR_PAT, OPENAI_API_KEY, SMTP_PASSWORD
 # Repository variables: AUTH0_DOMAIN, AUTH0_AUDIENCE, AUTH0_CLIENT_ID, AUTH0_DB_CONNECTION,
-#   OPENAI_ANALYSIS_MODEL, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_FROM, SMTP_FROM_NAME, SMTP_STARTTLS
+#   OPENAI_ANALYSIS_MODEL, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_FROM, SMTP_FROM_NAME, SMTP_STARTTLS,
+#   DEMO_ACCOUNT_EMAILS (shared demo logins with paid, email and admin actions turned off)
 # Optional values may be left unset: an empty value is simply not passed to the app.
 
 on:
@@ -133,6 +134,7 @@ jobs:
             SMTP_FROM=${{ vars.SMTP_FROM }}
             SMTP_FROM_NAME=${{ vars.SMTP_FROM_NAME }}
             SMTP_STARTTLS=${{ vars.SMTP_STARTTLS }}
+            DEMO_ACCOUNT_EMAILS=${{ vars.DEMO_ACCOUNT_EMAILS }}
         shell: bash
         run: |
           source "$RUNNER_TEMP/containerapp.sh"
@@ -201,6 +203,7 @@ jobs:
             SMTP_FROM=${{ vars.SMTP_FROM }}
             SMTP_FROM_NAME=${{ vars.SMTP_FROM_NAME }}
             SMTP_STARTTLS=${{ vars.SMTP_STARTTLS }}
+            DEMO_ACCOUNT_EMAILS=${{ vars.DEMO_ACCOUNT_EMAILS }}
         shell: bash
         run: |
           source "$RUNNER_TEMP/containerapp.sh"

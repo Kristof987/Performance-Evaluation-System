@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 import models
 import schemas
-from api.dependencies import get_db, require_permission
+from api.dependencies import deny_demo_account, get_db, require_permission
 from integrations import email_service
 from services import campaign_reminder_service, workspace_settings_service
 
@@ -20,7 +20,7 @@ def get_workspace_settings(db: Session = Depends(get_db),
     return workspace_settings_service.ai_workspace_status(db)
 
 
-@router.patch("/workspace/settings", response_model=schemas.AIWorkspaceStatus)
+@router.patch("/workspace/settings", response_model=schemas.AIWorkspaceStatus, dependencies=[Depends(deny_demo_account)])
 def patch_workspace_settings(update: schemas.WorkspaceSettingsUpdate, db: Session = Depends(get_db),
                              actor: models.User = Depends(require_permission("workspace.manage"))):
     workspace_settings_service.update_settings(actor, update, db)
@@ -35,7 +35,7 @@ def get_workspace_reminder_defaults(db: Session = Depends(get_db),
             "email_configured": email_service.configured()}
 
 
-@router.put("/workspace/email-reminders", response_model=schemas.WorkspaceReminderDefaults)
+@router.put("/workspace/email-reminders", response_model=schemas.WorkspaceReminderDefaults, dependencies=[Depends(deny_demo_account)])
 def put_workspace_reminder_defaults(update: schemas.WorkspaceReminderDefaultsUpdate, db: Session = Depends(get_db),
                                     actor: models.User = Depends(require_permission("workspace.manage"))):
     return workspace_settings_service.put_workspace_reminder_defaults(update=update, db=db, actor=actor)
@@ -47,19 +47,19 @@ def get_permission_matrix(db: Session = Depends(get_db),
     return workspace_settings_service.permission_matrix(db)
 
 
-@router.put("/workspace/permissions", response_model=schemas.PermissionMatrixResponse)
+@router.put("/workspace/permissions", response_model=schemas.PermissionMatrixResponse, dependencies=[Depends(deny_demo_account)])
 def put_permission_matrix(update: schemas.PermissionMatrixUpdate, db: Session = Depends(get_db),
                           actor: models.User = Depends(require_permission("permissions.manage"))):
     return workspace_settings_service.update_permission_matrix(actor, update, db)
 
 
-@router.post("/workspace/permissions/roles", response_model=schemas.PermissionMatrixResponse)
+@router.post("/workspace/permissions/roles", response_model=schemas.PermissionMatrixResponse, dependencies=[Depends(deny_demo_account)])
 def post_system_role(create: schemas.SystemRoleCreate, db: Session = Depends(get_db),
                      actor: models.User = Depends(require_permission("permissions.manage"))):
     return workspace_settings_service.create_system_role(actor, create, db)
 
 
-@router.delete("/workspace/permissions/roles/{role_id}", response_model=schemas.PermissionMatrixResponse)
+@router.delete("/workspace/permissions/roles/{role_id}", response_model=schemas.PermissionMatrixResponse, dependencies=[Depends(deny_demo_account)])
 def delete_system_role(role_id: int, db: Session = Depends(get_db),
                        actor: models.User = Depends(require_permission("permissions.manage"))):
     return workspace_settings_service.delete_system_role(actor, role_id, db)

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppAuth } from '../../../auth/AppAuth';
+import { useDemoAccount } from '../../../auth/useDemoAccount';
 import Avatar from '../../../components/Avatar';
 import InlineMessage from '../../../components/feedback/InlineMessage';
 import { useConfirm, useToast } from '../../../components/feedback/feedback-context';
@@ -14,7 +15,8 @@ export default function ProfilePhoto({ name, employeeId, initialPhoto }: {
   name: string; employeeId: number | null; initialPhoto: string | null;
 }) {
   const { state, getAccessToken } = useAppAuth();
-  const canEdit = employeeId !== null && state.status === 'authenticated'
+  const demoAccount = useDemoAccount();
+  const canEdit = employeeId !== null && state.status === 'authenticated' && !demoAccount
     && state.user.permissions.includes('settings.manage_self');
   const [photo, setPhoto] = useState(initialPhoto);
   const [file, setFile] = useState<File | null>(null);

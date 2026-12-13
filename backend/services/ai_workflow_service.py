@@ -9,7 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 import models
-from services import ai_trace, permissions, workspace_settings_service
+from services import ai_trace, demo_account, permissions, workspace_settings_service
 from services.ai_analysis_models import EmployeeAIAnalysis, EmployeeAnalysisContext
 from services.ai_analysis_service import build_employee_analysis_context
 from services.ai_generation_service import (
@@ -53,7 +53,8 @@ def capabilities(actor: models.User, db: Session, *, archived: bool) -> dict:
     """Flags the Reports UI uses to show generate, edit and approve controls."""
     enabled = workspace_settings_service.ai_enabled(db)
     can_generate = permissions.has_permission(actor, db, GENERATE) and not archived
-    return {"can_manage": can_generate, "can_generate": can_generate and enabled,
+    # A demo account may edit drafts but never start a paid generation.
+    return {"can_manage": can_generate, "can_generate": can_generate and enabled and not demo_account.is_demo(actor),
             "can_approve": permissions.has_permission(actor, db, APPROVE) and not archived, "ai_enabled": enabled}
 
 

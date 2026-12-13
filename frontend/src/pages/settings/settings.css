@@ -124,3 +124,6 @@
 .settings-reminder-add { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; margin-bottom: 12px; }
 .settings-reminder-add input { width: 80px; }
 .settings-reminder-add span { color: var(--color-text-secondary); }
+
+/* Wraps the workspace sections; disabled only for the demo account (read-only view). */
+.settings-readonly-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }

@@ -42,10 +42,11 @@ EMPLOYEE_PERMISSIONS = (
 
 def upgrade():
     db = op.get_bind()
+    # A fresh database has no roles yet (earlier installs created them by hand), so create the
+    # four built-in ones here; on an existing database this changes nothing.
+    db.execute(sa.text("INSERT INTO system_roles (name) VALUES (:name) ON CONFLICT (name) DO NOTHING"),
+               [{"name": name} for name in ("Admin", "HR", "Manager", "Employee")])
     role_ids = dict(db.execute(sa.text("SELECT name, id FROM system_roles")).all())
-    missing = {"Admin", "HR", "Manager", "Employee"} - role_ids.keys()
-    if missing:
-        raise RuntimeError(f"Required system roles are missing: {', '.join(sorted(missing))}")
 
     db.execute(
         sa.text("INSERT INTO system_permissions (name) VALUES (:name) ON CONFLICT (name) DO NOTHING"),

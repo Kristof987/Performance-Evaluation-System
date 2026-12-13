@@ -1,4 +1,5 @@
 import { useAppAuth } from '../../auth/AppAuth';
+import { useDemoAccount } from '../../auth/useDemoAccount';
 import { ApiAccessError } from '../../auth/authenticated-api';
 import AppLayout from '../layout/AppLayout';
 import Pagination from '../../components/Pagination';
@@ -129,7 +130,9 @@ export default function People() {
   const canManageEmployees = permissions.includes('employees.manage') && canManageGroups;
   const canAssignRoles = permissions.includes('roles.assign');
   // The System Role column is optional; only filling it in with another role needs roles.assign.
-  const canImportEmployees = canManageEmployees;
+  // The demo login can add people one by one, but not import them or send sign-in emails.
+  const demoAccount = useDemoAccount();
+  const canImportEmployees = canManageEmployees && !demoAccount;
   const currentUser = auth0User;
   const confirm = useConfirm();
   const toast = useToast();
@@ -1229,7 +1232,7 @@ export default function People() {
             >
               Edit employee
             </button>}
-            {canManageEmployees && selectedEmployee.status === 'Active' && selectedEmployee.signIn !== 'Signed in' && <button
+            {canManageEmployees && !demoAccount && selectedEmployee.status === 'Active' && selectedEmployee.signIn !== 'Signed in' && <button
               className="btn btn-secondary people-button people-drawer-action"
               type="button"
               disabled={isSendingInvitation}
@@ -1561,13 +1564,13 @@ export default function People() {
             >
               Manual entry
             </button>
-            <button
+            {!demoAccount && <button
               className={`add-tab${groupTab === 'groupExcelPanel' ? ' active' : ''}`}
               type="button"
               onClick={() => setGroupTab('groupExcelPanel')}
             >
               Excel import
-            </button>
+            </button>}
           </div>}
           <div
             className={`panel${groupTab === 'groupManualPanel' || editingGroupId !== null ? ' active' : ''}`}
@@ -1637,7 +1640,7 @@ export default function People() {
               </div>
             </form>
           </div>
-          {editingGroupId === null && <div
+          {editingGroupId === null && !demoAccount && <div
             className={`panel${groupTab === 'groupExcelPanel' ? ' active' : ''}`}
             id="groupExcelPanel"
           >

@@ -36,6 +36,8 @@ class AuthMeResponse(BaseModel):
     ai_enabled: bool = False
     # The business time zone (APP_TIMEZONE): every date and time in the app is shown in it.
     timezone: str = "Europe/Budapest"
+    # A shared demo login: the interface hides what services/demo_account.py turns off.
+    demo_account: bool = False
 
     model_config = {"from_attributes": True}
 

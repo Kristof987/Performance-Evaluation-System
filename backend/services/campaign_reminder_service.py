@@ -16,7 +16,7 @@ import models
 import schemas
 from database import SessionLocal
 from integrations import email_service
-from services import reporting_service, workspace_settings_service
+from services import demo_account, reporting_service, workspace_settings_service
 
 logger = logging.getLogger(__name__)
 MANUAL_COOLDOWN = timedelta(hours=24)
@@ -150,7 +150,11 @@ def send_due_emails(db: Session, now: datetime | None = None) -> int:
     sent = 0
     campaigns = (db.query(models.Campaign).filter(models.Campaign.status == models.CampaignStatus.ACTIVE.value,
                                                   models.Campaign.is_archived.is_(False)).order_by(models.Campaign.id).all())
+    # Campaigns a demo account created send nothing: visitors may type real people's addresses.
+    demo_creators = demo_account.demo_user_ids(db)
     for campaign in campaigns:
+        if campaign.created_by in demo_creators:
+            continue
         reminder = due_reminder(campaign, now, db)
         # Skip already claimed emails up front instead of re-inserting them on every worker cycle;
         # the unique dedupe key in _deliver still decides races between replicas.
