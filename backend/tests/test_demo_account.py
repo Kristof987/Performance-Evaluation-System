@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 import main
@@ -135,3 +136,42 @@ def test_interface_flags_hide_generation_and_password_reset(db, demo, monkeypatc
     monkeypatch.setattr(ai_workflow_service.workspace_settings_service, "ai_enabled", lambda _db: True)
     flags = ai_workflow_service.capabilities(demo, db, archived=False)
     assert (flags["can_generate"], flags["can_manage"], flags["can_approve"]) == (False, True, True)
+
+
+def make_campaign(db, name: str, created_by: int) -> models.Campaign:
+    now = datetime.now(timezone.utc)
+    campaign = models.Campaign(name=f"{name} {uuid4().hex[:6]}", status="draft", is_active=True,
+                               start_date=now + timedelta(days=10), end_date=now + timedelta(days=20), created_by=created_by)
+    db.add(campaign)
+    db.flush()
+    return campaign
+
+
+def test_demo_account_sees_only_listed_campaigns_and_its_own(db, demo, monkeypatch):
+    other = hr_user(db, f"hr-{uuid4().hex[:8]}@example.com").id
+    listed, hidden, own = make_campaign(db, "Listed", other), make_campaign(db, "Hidden", other), make_campaign(db, "Own", demo.id)
+    monkeypatch.setenv("DEMO_VISIBLE_CAMPAIGN_IDS", f"{listed.id}, 999999")
+    ids = [listed.id, hidden.id, own.id]
+    db.expunge_all()  # a fresh request starts with an empty identity map
+    demo = db.get(models.User, demo.id)
+    demo_account.limit_campaigns(db, demo, {}, {})
+    seen = {row.id for row in db.query(models.Campaign).filter(models.Campaign.id.in_(ids))}
+    assert seen == {listed.id, own.id}
+    assert db.get(models.Campaign, hidden.id) is None
+    with pytest.raises(HTTPException) as missing:
+        demo_account.limit_campaigns(db, demo, {"campaign_id": str(hidden.id)}, {})
+    assert missing.value.status_code == 404
+    with pytest.raises(HTTPException):
+        demo_account.limit_campaigns(db, demo, {}, {"campaign_id": str(hidden.id)})
+    demo_account.limit_campaigns(db, demo, {"campaign_id": str(own.id)}, {})
+
+
+def test_campaigns_are_not_limited_without_the_setting_or_for_real_accounts(db, demo, monkeypatch):
+    hr = hr_user(db, f"hr-{uuid4().hex[:8]}@example.com")
+    hidden = make_campaign(db, "Hidden", hr.id)
+    monkeypatch.delenv("DEMO_VISIBLE_CAMPAIGN_IDS", raising=False)
+    demo_account.limit_campaigns(db, demo, {"campaign_id": str(hidden.id)}, {})
+    assert "demo_campaign_scope" not in db.info
+    monkeypatch.setenv("DEMO_VISIBLE_CAMPAIGN_IDS", "999999")
+    demo_account.limit_campaigns(db, hr, {"campaign_id": str(hidden.id)}, {})
+    assert "demo_campaign_scope" not in db.info and db.get(models.Campaign, hidden.id) is not None

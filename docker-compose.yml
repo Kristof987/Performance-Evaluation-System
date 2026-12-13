@@ -50,6 +50,7 @@ services:
       SMTP_FROM_NAME: Mirra
       FRONTEND_URL: http://localhost:5173
       DEMO_ACCOUNT_EMAILS: ${DEMO_ACCOUNT_EMAILS:-}
+      DEMO_VISIBLE_CAMPAIGN_IDS: ${DEMO_VISIBLE_CAMPAIGN_IDS:-}
 
     depends_on:
       - db

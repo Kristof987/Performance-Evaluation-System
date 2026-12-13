@@ -7,7 +7,7 @@ Authentication and authorization therefore happen in one place, before any busin
 from typing import Callable
 
 import jwt
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials
 from jwt.exceptions import InvalidTokenError
 from sqlalchemy.orm import Session
@@ -27,7 +27,7 @@ def get_db():
 
 
 def get_current_user(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-                     db: Session = Depends(get_db)) -> models.User:
+                     db: Session = Depends(get_db), request: Request = None) -> models.User:
     if credentials is None:
         raise HTTPException(status_code=401, detail="Bearer credentials required", headers={"WWW-Authenticate": "Bearer"})
     try:
@@ -42,6 +42,8 @@ def get_current_user(credentials: HTTPAuthorizationCredentials | None = Depends(
         raise HTTPException(status_code=401, detail="Invalid bearer credentials", headers={"WWW-Authenticate": "Bearer"})
     if user is None or not user.is_active:
         raise HTTPException(status_code=401, detail="Invalid bearer credentials", headers={"WWW-Authenticate": "Bearer"})
+    if request is not None:
+        demo_account.limit_campaigns(db, user, request.path_params, request.query_params)
     return user
 
 
