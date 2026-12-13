@@ -1,0 +1,110 @@
+/* ==========================================================
+   Page-level + shared styles for HrHome.
+   .section-header / .section-title / .campaign-details-link are
+   used by several components, so they live here.
+   ========================================================== */
+
+.hr-home-page .main-content {
+  gap: 20px;
+}
+.section-header {
+  align-items: center;
+  display: flex;
+  flex-shrink: 0;
+  gap: 14px;
+  justify-content: space-between;
+  min-width: 0;
+  width: 100%;
+}
+.overview-title {
+  font-size: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.section-title {
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.section-link {
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.campaign-details-link {
+  background: none;
+  border: 0;
+  color: var(--color-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 0;
+  white-space: nowrap;
+}
+
+/* Workspace grid: wraps ParticipantsSection + NextActions */
+.page .workspace {
+  align-items: stretch;
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 300px);
+  flex-shrink: 0;
+  width: 100%;
+}
+
+@media (max-width: 1200px) {
+  .page .workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 900px) {
+  .page .workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .section-header {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .overview-title,
+  .section-title,
+  .section-link,
+  .campaign-details-link {
+    white-space: normal;
+  }
+}
+
+/* ==========================================================
+   LEGACY: not referenced by HrHome or its components.
+   Kept unchanged because other pages may rely on these rules
+   while this file is loaded. Verify before deleting.
+   ========================================================== */
+.page .progress-track {
+  background-color: #edeef6;
+  border-radius: 3px;
+  display: flex;
+  flex-shrink: 0;
+  height: 5px;
+  width: 100%;
+}
+.page .progress-fill {
+  background-color: var(--color-primary);
+  border-radius: 3px;
+  height: 5px;
+}
+
+.campaign-filter-bar {
+  overflow: hidden;
+}
+
+@media (max-width: 900px) {
+  .campaign-filter-bar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

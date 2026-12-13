@@ -1,0 +1,1670 @@
+import { useAppAuth } from '../../auth/AppAuth';
+import { useDemoAccount } from '../../auth/useDemoAccount';
+import { ApiAccessError } from '../../auth/authenticated-api';
+import AppLayout from '../layout/AppLayout';
+import Pagination from '../../components/Pagination';
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { parsePositiveInt, parseText, useUrlState } from '../../app/useUrlState';
+import Avatar from '../../components/Avatar';
+import InlineMessage from '../../components/feedback/InlineMessage';
+import Modal from '../../components/Modal';
+import { useConfirm, useToast } from '../../components/feedback/feedback-context';
+import {
+  addGroupMember,
+  createEmployee,
+  createGroup,
+  fetchPeople,
+  importEmployees,
+  importGroups,
+  invitationErrorMessage,
+  removeGroupMember,
+  resendInvitation,
+  updateEmployee,
+  updateEmployeeSystemRole,
+  deleteCompanyRole,
+  fetchCompanyRoles,
+  type CompanyRoleUsage,
+  updateGroup,
+  type Employee,
+  type NamedOption,
+  type EmployeeFormValues,
+  type Group,
+  type GroupFormValues,
+} from './people.api';
+import '../hr-home/hr-home.css';
+import '../hr-home/components/MetricsGrid.css';
+import './people.css';
+import Pending from '../../components/feedback/Pending';
+import LoadingState from '../../components/feedback/LoadingState';
+import { useDates } from '../../app/dates';
+import { errorMessage } from '../../app/errors';
+import { EmployeeCombobox, GroupMultiSelect } from './components/PeoplePickers';
+import { importFileProblem } from './import-file';
+import { DetailDrawer, FieldError, ImportPanel, PeopleHeader, PeopleMetrics, PeopleTabs, type PeopleMetric, type PeopleTab } from './components/PeopleParts';
+
+type SortKey = 'name' | 'role' | 'groups' | 'status' | 'signIn';
+
+const SORT_COLUMNS: Array<[SortKey, string]> = [['name', 'Employee'], ['role', 'Role'], ['groups', 'Groups'], ['status', 'Status'], ['signIn', 'Sign-in']];
+const SORT_KEYS = SORT_COLUMNS.map(([key]) => key);
+
+function parseSort(raw: string): { key: SortKey; direction: 'asc' | 'desc' } | null {
+  const [key, direction] = raw.split('-');
+  return SORT_KEYS.includes(key as SortKey) && (direction === 'asc' || direction === 'desc')
+    ? { key: key as SortKey, direction } : null;
+}
+
+const SIGN_IN_BADGES: Record<Employee['signIn'], string> = {
+  'Signed in': 'badge-success', Invited: 'badge-primary', 'Invitation failed': 'badge-danger', 'Not invited': 'badge-neutral',
+};
+
+function SignInBadge({ employee }: { employee: Employee }) {
+  return <span className={`badge ${SIGN_IN_BADGES[employee.signIn]} people-status`}>{employee.signIn}</span>;
+}
+type Page<T> = {
+  items: T[];
+  page: number;
+  pages: number;
+  from: number;
+  to: number;
+};
+
+type EmployeeFormErrors = Partial<Record<keyof EmployeeFormValues, string>>;
+
+const emptyEmployeeForm: EmployeeFormValues = {
+  name: '',
+  role: '',
+  email: '',
+  groupIds: [],
+};
+const emptyGroupForm: GroupFormValues = {
+  name: '',
+  description: '',
+  leaderIds: [],
+};
+const NEW_ROLE = '__new__';
+const employeeTemplateUrl = new URL(
+  '../../resources/upload_employee_empty_template.xlsx',
+  import.meta.url,
+).href;
+const groupTemplateUrl = new URL(
+  '../../resources/upload_group_empty_template.xlsx',
+  import.meta.url,
+).href;
+
+function validateEmployeeForm(form: EmployeeFormValues): EmployeeFormErrors {
+  const errors: EmployeeFormErrors = {};
+  if (form.name.trim() === '') errors.name = 'Full name is required.';
+  if (form.role.trim() === '') errors.role = 'Role is required.';
+  if (form.email.trim() === '') {
+    errors.email = 'Email address is required.';
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+    errors.email = 'Enter a valid email address.';
+  }
+  return errors;
+}
+
+function paginate<T>(items: T[], requestedPage: number, size: number): Page<T> {
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const page = Math.min(Math.max(requestedPage, 1), pages);
+  const start = (page - 1) * size;
+  const visible = items.slice(start, start + size);
+  return {
+    items: visible,
+    page,
+    pages,
+    from: items.length ? start + 1 : 0,
+    to: start + visible.length,
+  };
+}
+
+function isEmptyDescription(description: string) {
+  return description.trim() === '' || description === 'No description provided.';
+}
+
+export default function People() {
+  const dates = useDates();
+  const { state, retryAuth0, getAccessToken: getAccessTokenSilently } = useAppAuth();
+  const auth0User = state.status === 'authenticated' ? state.user : null;
+  const permissions = auth0User?.permissions ?? [];
+  const canManageGroups = permissions.includes('groups.manage');
+  const canManageEmployees = permissions.includes('employees.manage') && canManageGroups;
+  const canAssignRoles = permissions.includes('roles.assign');
+  // The System Role column is optional; only filling it in with another role needs roles.assign.
+  // The demo login can add people one by one, but not import them or send sign-in emails.
+  const demoAccount = useDemoAccount();
+  const canImportEmployees = canManageEmployees && !demoAccount;
+  const currentUser = auth0User;
+  const confirm = useConfirm();
+  const toast = useToast();
+
+  function handleAccessError(error: unknown) {
+    if (error instanceof ApiAccessError) retryAuth0();
+  }
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [companyRoles, setCompanyRoles] = useState<NamedOption[]>([]);
+  const [systemRoles, setSystemRoles] = useState<NamedOption[]>([]);
+  const [isNewCompanyRole, setIsNewCompanyRole] = useState(false);
+  const [systemRoleDraft, setSystemRoleDraft] = useState<{ employeeId: number; roleId: number } | null>(null);
+  const [systemRoleMessage, setSystemRoleMessage] = useState<{ employeeId: number; text: string } | null>(null);
+  const [isSavingSystemRole, setIsSavingSystemRole] = useState(false);
+  const [companyRoleUsage, setCompanyRoleUsage] = useState<CompanyRoleUsage[] | null>(null);
+  const [isCompanyRolesOpen, setIsCompanyRolesOpen] = useState(false);
+  const [companyRoleMessage, setCompanyRoleMessage] = useState('');
+  const [removingCompanyRoleId, setRemovingCompanyRoleId] = useState<number | null>(null);
+  const [isPeopleLoading, setIsPeopleLoading] = useState(true);
+  const [peopleError, setPeopleError] = useState('');
+  // Tab, filters, sorting, pages and the open drawer live in the URL, so links and refreshes keep the view.
+  const urlState = useUrlState();
+  const [activePeopleTab, setActivePeopleTab] = urlState.field<PeopleTab>({
+    key: 'tab', defaultValue: 'employees', parse: (raw) => (raw === 'groups' ? 'groups' : null), push: true,
+  });
+  const [employeeForm, setEmployeeForm] =
+    useState<EmployeeFormValues>(emptyEmployeeForm);
+  const [editingEmployeeId, setEditingEmployeeId] = useState<number | null>(null);
+  const [employeeFormErrors, setEmployeeFormErrors] = useState<EmployeeFormErrors>({});
+  const [employeeFormMessage, setEmployeeFormMessage] = useState('');
+  const [isSavingEmployee, setIsSavingEmployee] = useState(false);
+  const [employeeImportFile, setEmployeeImportFile] = useState<File | null>(null);
+  const [employeeImportMessage, setEmployeeImportMessage] = useState('');
+  const [employeeImportErrors, setEmployeeImportErrors] = useState<string[]>([]);
+  const [isImportingEmployees, setIsImportingEmployees] = useState(false);
+  const [isEmployeeModalOpen, setIsEmployeeModalOpen] = useState(false);
+  const [isGroupsModalOpen, setIsGroupsModalOpen] = useState(false);
+  const [employeeTab, setEmployeeTab] = useState<'manualPanel' | 'excelPanel'>(
+    'manualPanel',
+  );
+  const [groupTab, setGroupTab] = useState<
+    'groupManualPanel' | 'groupExcelPanel'
+  >('groupManualPanel');
+  const [groupForm, setGroupForm] = useState<GroupFormValues>(emptyGroupForm);
+  const [editingGroupId, setEditingGroupId] = useState<number | null>(null);
+  const [shouldRestoreGroupDrawer, setShouldRestoreGroupDrawer] = useState(false);
+  const [groupFormMessage, setGroupFormMessage] = useState('');
+  const [isSavingGroup, setIsSavingGroup] = useState(false);
+  const [sidePanelEmployeeId, setSidePanelEmployeeId] = useState('');
+  const [groupMemberSearch, setGroupMemberSearch] = useState('');
+  const [groupMemberMessage, setGroupMemberMessage] = useState('');
+  const [isAddingGroupMember, setIsAddingGroupMember] = useState(false);
+  const [removingGroupMemberId, setRemovingGroupMemberId] = useState<number | null>(
+    null,
+  );
+  const [groupImportFile, setGroupImportFile] = useState<File | null>(null);
+  const [groupImportMessage, setGroupImportMessage] = useState('');
+  const [groupImportErrors, setGroupImportErrors] = useState<string[]>([]);
+  const [isImportingGroups, setIsImportingGroups] = useState(false);
+  const [sort, setSort] = urlState.field<{ key: SortKey; direction: 'asc' | 'desc' }>({
+    key: 'sort', defaultValue: { key: 'name', direction: 'asc' }, parse: parseSort,
+    serialize: (value) => `${value.key}-${value.direction}`,
+  });
+  const [employeePage, setEmployeePage] = urlState.field({ key: 'page', defaultValue: 1, parse: parsePositiveInt });
+  const [groupPage, setGroupPage] = urlState.field({ key: 'group_page', defaultValue: 1, parse: parsePositiveInt });
+  const [employeeSearch, setEmployeeSearch] = urlState.field({ key: 'q', defaultValue: '', parse: parseText });
+  const [groupFilter, setGroupFilter] = urlState.field({ key: 'group', defaultValue: 'All groups', parse: parseText });
+  const [statusFilter, setStatusFilter] = urlState.field({ key: 'status', defaultValue: 'All statuses', parse: parseText });
+  const [groupSearch, setGroupSearch] = urlState.field({ key: 'group_q', defaultValue: '', parse: parseText });
+  const [selectedGroupId, setSelectedGroupId] = urlState.field<number | null>({
+    key: 'open_group', defaultValue: null, parse: parsePositiveInt,
+    serialize: (value) => (value === null ? '' : String(value)), push: true,
+  });
+  const [selectedEmployeeId, setSelectedEmployeeId] = urlState.field<number | null>({
+    key: 'open_employee', defaultValue: null, parse: parsePositiveInt,
+    serialize: (value) => (value === null ? '' : String(value)), push: true,
+  });
+  const [invitationMessage, setInvitationMessage] = useState<{ employeeId: number; text: string } | null>(null);
+  const [isSendingInvitation, setIsSendingInvitation] = useState(false);
+  const editingEmployeeLinked = editingEmployeeId !== null
+    && (employees.find((employee) => employee.id === editingEmployeeId)?.signInLinked ?? false);
+  const selectedGroup =
+    groups.find((group) => group.id === selectedGroupId) ?? null;
+  const selectedEmployee =
+    employees.find((employee) => employee.id === selectedEmployeeId) ?? null;
+  const selectedGroupLeaders = selectedGroup
+    ? employees.filter((employee) => selectedGroup.leaderIds.includes(employee.id))
+    : [];
+  const leaderOptions = employees
+    .filter((employee) => employee.status === 'Active' || groupForm.leaderIds.includes(employee.id))
+    .map((employee) => ({ id: employee.id, name: employee.name }));
+  const memberManagementGroup =
+    selectedGroup ??
+    (editingGroupId !== null
+      ? groups.find((group) => group.id === editingGroupId) ?? null
+      : null);
+
+  /** Reloads the lists after a change that already succeeded; a failed reload must not look like a failed change. */
+  async function refreshPeopleAfterChange(done: string) {
+    try {
+      applyPeopleData(await fetchPeople(getAccessTokenSilently, new AbortController().signal));
+      return true;
+    } catch (error) {
+      handleAccessError(error);
+      toast.warning(`${done}, but the list couldn’t refresh. Reload the page to see the latest data.`);
+      return false;
+    }
+  }
+
+  function applyPeopleData(people: { employees: Employee[]; groups: Group[]; companyRoles: NamedOption[]; systemRoles: NamedOption[] }) {
+    setEmployees(people.employees);
+    setGroups(people.groups);
+    setCompanyRoles(people.companyRoles);
+    setSystemRoles(people.systemRoles);
+    setSelectedEmployeeId((current) =>
+      current !== null && people.employees.some((employee) => employee.id === current)
+        ? current
+        : null,
+    { replace: true });
+    setSelectedGroupId((current) =>
+      current !== null && people.groups.some((group) => group.id === current)
+        ? current
+        : null,
+    { replace: true });
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchPeople(getAccessTokenSilently, controller.signal)
+      .then((people) => {
+        if (controller.signal.aborted) return;
+        applyPeopleData(people);
+      })
+      .catch((error: unknown) => {
+        handleAccessError(error);
+        if (!controller.signal.aborted)
+          setPeopleError(error instanceof ApiAccessError ? error.message : 'People data could not be loaded.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsPeopleLoading(false);
+      });
+    return () => controller.abort();
+  }, [getAccessTokenSilently]);
+
+  const filteredEmployees = employees.filter((employee) => {
+    const search = employeeSearch.trim().toLowerCase();
+    const matchesSearch = `${employee.name} ${employee.email} ${employee.role}`
+      .toLowerCase()
+      .includes(search);
+    const matchesGroup =
+      groupFilter === 'All groups' || employee.groups.includes(groupFilter);
+    const matchesStatus =
+      statusFilter === 'All statuses' || employee.status === statusFilter || employee.signIn === statusFilter;
+    return matchesSearch && matchesGroup && matchesStatus;
+  });
+
+  const sortedEmployees = [...filteredEmployees].sort((a, b) => {
+    const first = sort.key === 'groups' ? a.groups.join(', ') : a[sort.key];
+    const second = sort.key === 'groups' ? b.groups.join(', ') : b[sort.key];
+    return (
+      first.localeCompare(second, 'hu') * (sort.direction === 'asc' ? 1 : -1)
+    );
+  });
+  const employeePagination = paginate(sortedEmployees, employeePage, 7);
+  const filteredGroups = groups.filter((group) =>
+    `${group.name}${group.description}`
+      .toLowerCase()
+      .includes(groupSearch.toLowerCase()),
+  );
+  const groupPagination = paginate(filteredGroups, groupPage, 5);
+  const members = memberManagementGroup
+    ? employees.filter((employee) =>
+        employee.groups.includes(memberManagementGroup.name),
+      )
+    : [];
+  const selectedGroupAvailableEmployees = selectedGroup
+    ? employees.filter((employee) => !employee.groupIds.includes(selectedGroup.id))
+    : [];
+  const activeEmployees = employees.filter(
+    (employee) => employee.status === 'Active',
+  ).length;
+  const missingGroupEmployees = employees.filter(
+    (employee) => employee.groups.length === 0,
+  ).length;
+  const multiGroupEmployees = employees.filter(
+    (employee) => employee.groups.length > 1,
+  ).length;
+  const totalGroupMemberships = groups.reduce(
+    (sum, group) => sum + group.memberCount,
+    0,
+  );
+  const emptyGroups = groups.filter((group) => group.memberCount === 0).length;
+  const largestGroup = groups.reduce<Group | null>(
+    (largest, group) =>
+      largest === null || group.memberCount > largest.memberCount
+        ? group
+        : largest,
+    null,
+  );
+  const largestGroups = largestGroup
+    ? groups.filter((group) => group.memberCount === largestGroup.memberCount)
+    : [];
+  const averageMembersPerGroup =
+    groups.length > 0 ? Math.round(totalGroupMemberships / groups.length) : 0;
+  const employeeFiltersActive =
+    employeeSearch.trim() !== '' ||
+    groupFilter !== 'All groups' ||
+    statusFilter !== 'All statuses';
+  const groupFiltersActive = groupSearch.trim() !== '';
+  const employeeMetrics: PeopleMetric[] = [
+    {
+      label: 'Total employees',
+      value: employees.length,
+      context: `Across ${groups.length} groups`,
+    },
+    {
+      label: 'Active employees',
+      value: activeEmployees,
+      context: 'Enabled accounts',
+    },
+    {
+      label: 'Without a group',
+      value: missingGroupEmployees,
+      context: 'No group assigned',
+    },
+    {
+      label: 'Multiple groups',
+      value: multiGroupEmployees,
+      context: 'In 2+ groups',
+    },
+  ];
+  const groupMetrics: PeopleMetric[] = [
+    {
+      label: 'Total groups',
+      value: groups.length,
+      context: 'Available for campaigns',
+    },
+    {
+      label: 'Group memberships',
+      value: totalGroupMemberships,
+      context: 'Total member assignments',
+    },
+    {
+      label: 'Empty groups',
+      value: emptyGroups,
+      context: 'No assigned members',
+    },
+    {
+      label: 'Largest group',
+      value: largestGroup?.memberCount ?? 0,
+      context:
+        largestGroups.length > 0
+          ? largestGroups.map((group) => group.name).join(', ')
+          : `${averageMembersPerGroup} avg members`,
+    },
+  ];
+
+  function handlePeopleTabChange(tab: PeopleTab) {
+    setActivePeopleTab(tab);
+    setSelectedEmployeeId(null);
+    setSelectedGroupId(null);
+    setGroupMemberMessage('');
+    setSidePanelEmployeeId('');
+  }
+
+  function openEmployeeDrawer(employee: Employee) {
+    setSelectedEmployeeId(employee.id);
+  }
+
+  function openGroupDrawer(group: Group) {
+    setSelectedGroupId(group.id);
+    setGroupMemberMessage('');
+    setSidePanelEmployeeId('');
+  }
+
+  function handleInteractiveRowKeyDown(
+    event: KeyboardEvent<HTMLTableRowElement>,
+    action: () => void,
+  ) {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (event.target instanceof HTMLElement && event.target.closest('button, a, input, select, textarea')) {
+      return;
+    }
+    event.preventDefault();
+    action();
+  }
+
+  function handleSort(key: SortKey) {
+    setSort((current) => ({
+      key,
+      direction:
+        current.key === key && current.direction === 'asc' ? 'desc' : 'asc',
+    }));
+    setEmployeePage(1);
+  }
+
+  function openAddGroupModal() {
+    setEditingGroupId(null);
+    setShouldRestoreGroupDrawer(false);
+    setGroupForm(emptyGroupForm);
+    setGroupFormMessage('');
+    setGroupMemberMessage('');
+    setGroupTab('groupManualPanel');
+    setIsGroupsModalOpen(true);
+  }
+
+  function openEditGroupModal(group: Group) {
+    setShouldRestoreGroupDrawer(selectedGroupId === group.id);
+    setEditingGroupId(group.id);
+    setGroupForm({
+      name: group.name,
+      description: isEmptyDescription(group.description) ? '' : group.description,
+      leaderIds: group.leaderIds,
+    });
+    setGroupFormMessage('');
+    setGroupMemberMessage('');
+    setGroupTab('groupManualPanel');
+    setIsGroupsModalOpen(true);
+  }
+
+  function closeGroupModal() {
+    if (isSavingGroup || isImportingGroups) return;
+    setIsGroupsModalOpen(false);
+    if (!shouldRestoreGroupDrawer) setSelectedGroupId(null);
+    setShouldRestoreGroupDrawer(false);
+    setEditingGroupId(null);
+    setGroupForm(emptyGroupForm);
+    setGroupFormMessage('');
+    setGroupMemberMessage('');
+    setGroupImportFile(null);
+    setGroupImportMessage('');
+    setGroupImportErrors([]);
+  }
+
+  function updateGroupForm<K extends keyof GroupFormValues>(
+    key: K,
+    value: GroupFormValues[K],
+  ) {
+    setGroupForm((current) => ({ ...current, [key]: value }));
+    setGroupFormMessage('');
+  }
+
+  async function handleSaveGroup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isSavingGroup || !canManageGroups) return;
+    if (groupForm.name.trim() === '') {
+      setGroupFormMessage('Group name is required.');
+      return;
+    }
+
+    setIsSavingGroup(true);
+    setGroupFormMessage('');
+    try {
+      const payload = {
+        name: groupForm.name.trim(),
+        description: groupForm.description.trim(),
+        leaderIds: groupForm.leaderIds,
+      };
+      if (editingGroupId === null) {
+        await createGroup(getAccessTokenSilently, payload);
+      } else {
+        await updateGroup(getAccessTokenSilently, editingGroupId, payload);
+      }
+      const done = `“${payload.name}” ${editingGroupId === null ? 'created' : 'saved'}`;
+      if (await refreshPeopleAfterChange(done)) toast.success(done);
+      setGroupPage(1);
+      setIsGroupsModalOpen(false);
+      if (!shouldRestoreGroupDrawer) setSelectedGroupId(null);
+      setShouldRestoreGroupDrawer(false);
+      setEditingGroupId(null);
+      setGroupForm(emptyGroupForm);
+    } catch (error) {
+      handleAccessError(error);
+      setGroupFormMessage(errorMessage(error, 'Group could not be saved.'));
+    } finally {
+      setIsSavingGroup(false);
+    }
+  }
+
+  async function handleAddGroupMember(groupId: number, employeeId: string) {
+    if (isAddingGroupMember || !canManageGroups) return;
+    if (employeeId === '') {
+      setGroupMemberMessage('Select an employee first.');
+      return;
+    }
+
+    setIsAddingGroupMember(true);
+    setGroupMemberMessage('');
+    try {
+      await addGroupMember(getAccessTokenSilently, groupId, Number(employeeId));
+      const employeeName = employees.find((item) => item.id === Number(employeeId))?.name ?? 'Employee';
+      const groupName = groups.find((item) => item.id === groupId)?.name ?? 'the group';
+      const done = `${employeeName} added to ${groupName}`;
+      if (await refreshPeopleAfterChange(done)) toast.success(done);
+      setSidePanelEmployeeId('');
+      setGroupMemberSearch('');
+    } catch (error) {
+      handleAccessError(error);
+      setGroupMemberMessage(errorMessage(error, 'Employee could not be added to the group.'));
+    } finally {
+      setIsAddingGroupMember(false);
+    }
+  }
+
+  async function requestRemoveGroupMember(groupId: number, employeeId: number) {
+    if (removingGroupMemberId !== null || !canManageGroups) return;
+    const group = groups.find((item) => item.id === groupId);
+    const employee = employees.find((item) => item.id === employeeId);
+    if (!group || !employee) return;
+    const confirmed = await confirm({
+      title: `Remove ${employee.name} from ${group.name}?`,
+      message: 'They will no longer belong to this group. Campaigns that were already issued are not affected.',
+      confirmLabel: 'Remove member',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+
+    setRemovingGroupMemberId(employeeId);
+    setGroupMemberMessage('');
+    try {
+      await removeGroupMember(getAccessTokenSilently, groupId, employeeId);
+      const done = `${employee.name} removed from ${group.name}`;
+      if (await refreshPeopleAfterChange(done)) toast.success(done);
+      setSidePanelEmployeeId('');
+      setGroupMemberSearch('');
+    } catch (error) {
+      handleAccessError(error);
+      setGroupMemberMessage(errorMessage(error, 'Employee could not be removed from the group.'));
+    } finally {
+      setRemovingGroupMemberId(null);
+    }
+  }
+
+  async function handleImportGroups() {
+    if (isImportingGroups || !canManageGroups) return;
+    if (groupImportFile === null) {
+      setGroupImportMessage('Please choose an Excel file first.');
+      setGroupImportErrors([]);
+      return;
+    }
+    if (importFileProblem(groupImportFile) !== '') {
+      setGroupImportMessage(importFileProblem(groupImportFile));
+      setGroupImportErrors([]);
+      return;
+    }
+
+    setIsImportingGroups(true);
+    setGroupImportMessage('');
+    setGroupImportErrors([]);
+    try {
+      const result = await importGroups(getAccessTokenSilently, groupImportFile);
+      if (result.errors.length > 0) {
+        setGroupImportErrors(result.errors);
+        setGroupImportMessage('Groups were not imported. Fix the errors below and upload again.');
+        return;
+      }
+      const done = `${result.createdCount} group${result.createdCount === 1 ? '' : 's'} imported`;
+      if (await refreshPeopleAfterChange(done)) toast.success(done);
+      setGroupImportFile(null);
+      setGroupPage(1);
+      setIsGroupsModalOpen(false);
+      if (!shouldRestoreGroupDrawer) setSelectedGroupId(null);
+      setShouldRestoreGroupDrawer(false);
+      setEditingGroupId(null);
+    } catch (error) {
+      handleAccessError(error);
+      setGroupImportMessage(errorMessage(error, 'Groups could not be imported.'));
+    } finally {
+      setIsImportingGroups(false);
+    }
+  }
+
+  function resetEmployeeFilters() {
+    setEmployeeSearch('');
+    setGroupFilter('All groups');
+    setStatusFilter('All statuses');
+    setEmployeePage(1);
+  }
+
+  function closeEmployeeModal() {
+    if (isSavingEmployee || isImportingEmployees) return;
+    setIsEmployeeModalOpen(false);
+    setEditingEmployeeId(null);
+    setEmployeeForm(emptyEmployeeForm);
+    setIsNewCompanyRole(false);
+    setEmployeeFormErrors({});
+    setEmployeeFormMessage('');
+    setEmployeeImportFile(null);
+    setEmployeeImportMessage('');
+    setEmployeeImportErrors([]);
+  }
+
+  function openAddEmployeeModal() {
+    setEditingEmployeeId(null);
+    setEmployeeForm(emptyEmployeeForm);
+    setIsNewCompanyRole(false);
+    setEmployeeFormErrors({});
+    setEmployeeFormMessage('');
+    setEmployeeTab('manualPanel');
+    setIsEmployeeModalOpen(true);
+  }
+
+  function openEditEmployeeModal(employee: Employee) {
+    setEditingEmployeeId(employee.id);
+    setIsNewCompanyRole(false);
+    setEmployeeForm({
+      name: employee.name,
+      role: employee.role,
+      email: employee.email,
+      groupIds: employee.groupIds,
+    });
+    setEmployeeFormMessage('');
+    setEmployeeFormErrors({});
+    setEmployeeTab('manualPanel');
+    setIsEmployeeModalOpen(true);
+  }
+
+  function updateEmployeeForm<K extends keyof EmployeeFormValues>(
+    key: K,
+    value: EmployeeFormValues[K],
+  ) {
+    setEmployeeForm((current) => ({ ...current, [key]: value }));
+    setEmployeeFormMessage('');
+    setEmployeeFormErrors((current) => ({ ...current, [key]: undefined }));
+  }
+
+  function updateEmployeeGroups(groupIds: number[]) {
+    setEmployeeForm((current) => ({
+      ...current,
+      groupIds,
+    }));
+    setEmployeeFormMessage('');
+  }
+
+  async function handleCreateEmployee(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isSavingEmployee || !canManageEmployees) return;
+    const validationErrors = validateEmployeeForm(employeeForm);
+    setEmployeeFormErrors(validationErrors);
+    if (Object.keys(validationErrors).length > 0) {
+      setEmployeeFormMessage('Review the highlighted fields.');
+      return;
+    }
+
+    setIsSavingEmployee(true);
+    setEmployeeFormMessage('');
+    try {
+      const payload = {
+        ...employeeForm,
+        name: employeeForm.name.trim(),
+        role: employeeForm.role.trim(),
+        email: employeeForm.email.trim(),
+      };
+      let done = `${payload.name} saved`;
+      let warning = '';
+      if (editingEmployeeId === null) {
+        const created = await createEmployee(getAccessTokenSilently, payload);
+        done = `${created.name} created and invited to sign in`;
+        if (created.signIn === 'Invitation failed') {
+          warning = `${created.name} was created, but the invitation wasn’t sent: ${invitationErrorMessage(created.invitationError)} You can resend it from their details.`;
+        } else if (created.signIn !== 'Invited') {
+          warning = `${created.name} was created. Sign-in invitations aren’t configured, so no email was sent.`;
+        }
+      } else {
+        await updateEmployee(getAccessTokenSilently, editingEmployeeId, payload);
+      }
+      const refreshed = await refreshPeopleAfterChange(warning ? `${payload.name} created` : done);
+      if (warning) toast.warning(warning);
+      else if (refreshed) toast.success(done);
+      setEmployeePage(1);
+      setEditingEmployeeId(null);
+      setEmployeeForm(emptyEmployeeForm);
+      setIsNewCompanyRole(false);
+      setEmployeeFormErrors({});
+      setIsEmployeeModalOpen(false);
+    } catch (error) {
+      handleAccessError(error);
+      setEmployeeFormMessage(errorMessage(error, 'Employee could not be saved.'));
+    } finally {
+      setIsSavingEmployee(false);
+    }
+  }
+
+  function applyCompanyRoleUsage(usage: CompanyRoleUsage[]) {
+    setCompanyRoleUsage(usage);
+    setCompanyRoles(usage.filter((role) => !role.archived).map((role) => ({ id: role.id, name: role.name })));
+  }
+
+  async function openCompanyRoles() {
+    setIsCompanyRolesOpen(true);
+    setCompanyRoleMessage('');
+    setCompanyRoleUsage(null);
+    try {
+      applyCompanyRoleUsage(await fetchCompanyRoles(getAccessTokenSilently));
+    } catch (error) {
+      handleAccessError(error);
+      setCompanyRoleMessage(errorMessage(error, 'Company roles could not be loaded.'));
+    }
+  }
+
+  async function handleRemoveCompanyRole(role: CompanyRoleUsage) {
+    if (removingCompanyRoleId !== null) return;
+    const archive = role.used_in_campaigns;
+    const confirmed = await confirm(archive ? {
+      title: `Archive “${role.name}”?`,
+      message: 'Past campaigns refer to this role, so it is archived instead of deleted: it disappears from the role list, but earlier reports keep showing it.',
+      confirmLabel: 'Archive role',
+    } : {
+      title: `Delete “${role.name}”?`,
+      message: 'No employee or campaign uses this role. It will be deleted permanently.',
+      confirmLabel: 'Delete role',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+    setRemovingCompanyRoleId(role.id);
+    setCompanyRoleMessage('');
+    try {
+      applyCompanyRoleUsage(await deleteCompanyRole(getAccessTokenSilently, role.id));
+      toast.success(archive ? `“${role.name}” archived` : `“${role.name}” deleted`);
+    } catch (error) {
+      handleAccessError(error);
+      setCompanyRoleMessage(errorMessage(error, 'The company role could not be removed.'));
+    } finally {
+      setRemovingCompanyRoleId(null);
+    }
+  }
+
+  async function handleSaveSystemRole(employee: Employee, roleId: number) {
+    if (isSavingSystemRole || !canAssignRoles) return;
+    const nextRole = systemRoles.find((role) => role.id === roleId)?.name ?? 'the selected role';
+    const confirmed = await confirm({
+      title: `Change ${employee.name}’s system role to ${nextRole}?`,
+      message: `This changes what ${employee.name} can see and do in Mirra, from ${employee.systemRole ?? 'their current role'} to ${nextRole}. It applies the next time they load a page.`,
+      confirmLabel: 'Change role',
+    });
+    if (!confirmed) return;
+    setIsSavingSystemRole(true);
+    setSystemRoleMessage(null);
+    try {
+      const role = await updateEmployeeSystemRole(getAccessTokenSilently, employee.id, roleId);
+      setEmployees((current) => current.map((item) => item.id === employee.id
+        ? { ...item, systemRoleId: role.id, systemRole: role.name } : item));
+      setSystemRoleDraft(null);
+      toast.success(`${employee.name}’s system role changed to ${role.name}`);
+    } catch (error) {
+      handleAccessError(error);
+      setSystemRoleMessage({ employeeId: employee.id,
+        text: errorMessage(error, 'The system role could not be changed.') });
+    } finally {
+      setIsSavingSystemRole(false);
+    }
+  }
+
+  async function handleSendInvitation(employee: Employee) {
+    if (isSendingInvitation || !canManageEmployees) return;
+    setIsSendingInvitation(true);
+    setInvitationMessage(null);
+    try {
+      const updated = await resendInvitation(getAccessTokenSilently, employee.id);
+      setEmployees((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      if (updated.signIn === 'Invited') toast.success(`Invitation sent to ${updated.email}`);
+      else setInvitationMessage({ employeeId: employee.id, text: invitationErrorMessage(updated.invitationError) });
+    } catch (error) {
+      handleAccessError(error);
+      setInvitationMessage({ employeeId: employee.id,
+        text: errorMessage(error, 'The invitation could not be sent.') });
+    } finally {
+      setIsSendingInvitation(false);
+    }
+  }
+
+  async function handleImportEmployees() {
+    if (isImportingEmployees || !canImportEmployees) return;
+    if (employeeImportFile === null) {
+      setEmployeeImportMessage('Please choose an Excel file first.');
+      setEmployeeImportErrors([]);
+      return;
+    }
+    if (importFileProblem(employeeImportFile) !== '') {
+      setEmployeeImportMessage(importFileProblem(employeeImportFile));
+      setEmployeeImportErrors([]);
+      return;
+    }
+
+    setIsImportingEmployees(true);
+    setEmployeeImportMessage('');
+    setEmployeeImportErrors([]);
+    try {
+      const result = await importEmployees(getAccessTokenSilently, employeeImportFile);
+      if (result.errors.length > 0) {
+        setEmployeeImportErrors(result.errors);
+        setEmployeeImportMessage('Employees were not imported. Fix the errors below and upload again.');
+        return;
+      }
+      const failed = result.invitationErrors.length;
+      const done = `${result.createdCount} employee${result.createdCount === 1 ? '' : 's'} imported`;
+      const refreshed = await refreshPeopleAfterChange(done);
+      if (failed) {
+        toast.warning(`${done}, but ${failed} invitation${failed === 1 ? '' : 's'} couldn’t be sent. You can resend them from each employee’s details.`);
+      } else if (refreshed) {
+        toast.success(`${done}, ${result.invitationsSent} invitation${result.invitationsSent === 1 ? '' : 's'} sent`);
+      }
+      setEmployeeImportFile(null);
+      setEmployeePage(1);
+      setIsEmployeeModalOpen(false);
+      setEditingEmployeeId(null);
+    } catch (error) {
+      handleAccessError(error);
+      setEmployeeImportMessage(errorMessage(error, 'Employees could not be imported.'));
+    } finally {
+      setIsImportingEmployees(false);
+    }
+  }
+
+  return (
+    <div className="people-page">
+      <AppLayout activePage="people" pageClassName="">
+        <main className="main">
+          <PeopleHeader
+            activeTab={activePeopleTab}
+            onAddEmployee={openAddEmployeeModal}
+            onAddGroup={openAddGroupModal}
+            canAddEmployee={canManageEmployees}
+            canAddGroup={canManageGroups}
+            onManageRoles={canManageEmployees ? () => void openCompanyRoles() : undefined}
+          />
+
+          <PeopleTabs activeTab={activePeopleTab} onChange={handlePeopleTabChange} />
+
+          <PeopleMetrics
+            metrics={activePeopleTab === 'employees' ? employeeMetrics : groupMetrics}
+            label={activePeopleTab === 'employees' ? 'Employee metrics' : 'Group metrics'}
+          />
+
+          {activePeopleTab === 'employees' && <section className="workspace">
+            <div>
+              <div className="card toolbar">
+                <input
+                  className="form-control"
+                  placeholder="Search name, email or role…"
+                  value={employeeSearch}
+                  onChange={(event) => {
+                    setEmployeeSearch(event.target.value);
+                    setEmployeePage(1);
+                  }}
+                />
+                <select
+                  className="form-control"
+                  value={groupFilter}
+                  onChange={(event) => {
+                    setGroupFilter(event.target.value);
+                    setEmployeePage(1);
+                  }}
+                >
+                  <option>All groups</option>
+                  {groups.map((group) => (
+                    <option key={group.id}>{group.name}</option>
+                  ))}
+                </select>
+                <select
+                  className="form-control"
+                  value={statusFilter}
+                  onChange={(event) => {
+                    setStatusFilter(event.target.value);
+                    setEmployeePage(1);
+                  }}
+                >
+                  <option>All statuses</option>
+                  <optgroup label="Employment">
+                    <option>Active</option>
+                    <option>Inactive</option>
+                  </optgroup>
+                  <optgroup label="Sign-in">
+                    <option>Signed in</option>
+                    <option>Invited</option>
+                    <option>Invitation failed</option>
+                    <option>Not invited</option>
+                  </optgroup>
+                </select>
+                <button
+                  className={`btn btn-secondary${employeeFiltersActive ? '' : ' people-reset-subtle'}`}
+                  type="button"
+                  onClick={resetEmployeeFilters}
+                  disabled={!employeeFiltersActive}
+                >
+                  Reset
+                </button>
+              </div>
+
+              <div className="card table-card">
+                <table className="table people-employee-table">
+                  <thead>
+                    <tr>
+                      {SORT_COLUMNS.map(([key, label]) => <th key={key}>
+                        <button className={sort.key === key ? `active${sort.direction === 'asc' ? ' asc' : ''}` : ''} type="button"
+                          onClick={() => handleSort(key)}>{label}</button>
+                      </th>)}
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="employeeRows">
+                    {!isPeopleLoading &&
+                      !peopleError &&
+                      employeePagination.items.map((employee) => (
+                        <tr
+                          key={employee.id}
+                          className={selectedEmployee?.id === employee.id ? 'people-selected-row' : ''}
+                          tabIndex={0}
+                          aria-selected={selectedEmployee?.id === employee.id}
+                          onClick={() => openEmployeeDrawer(employee)}
+                          onKeyDown={(event) =>
+                            handleInteractiveRowKeyDown(event, () => openEmployeeDrawer(employee))
+                          }
+                        >
+                          <td>
+                            <div className="person">
+                              <Avatar className="mini" name={employee.name} photo={employee.photo} />
+                              <div>
+                                <div className="people-person-name"><strong>{employee.name}</strong>{currentUser !== null && ((employee.id === currentUser.employee.id) || (employee.userId !== null && employee.userId === currentUser.id)) && <span className="badge badge-neutral people-you-badge">You</span>}</div>
+                                <span>{employee.email}</span>
+                              </div>
+                            </div>
+                          </td>
+                          <td>{employee.role}</td>
+                          <td>
+                            <div className="badges">
+                              {employee.groups.length > 0 ? (
+                                employee.groups.map((name) => (
+                                  <span
+                                    key={name}
+                                    className="badge badge-primary people-group-badge"
+                                  >
+                                    {name}
+                                  </span>
+                                ))
+                              ) : (
+                                <span className="badge badge-warning people-status">
+                                  No group
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td>
+                            <span
+                              className={`badge ${employee.status === 'Active' ? 'badge-success' : 'badge-warning'} people-status`}
+                            >
+                              {employee.status}
+                            </span>
+                          </td>
+                          <td>
+                            <SignInBadge employee={employee} />
+                          </td>
+                          <td>
+                            {canManageEmployees &&
+                            <button
+                              className="link people-link-button"
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                openEditEmployeeModal(employee);
+                              }}
+                            >
+                              Edit
+                            </button>}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+                {(isPeopleLoading || peopleError || sortedEmployees.length === 0) && (
+                  <div className="people-empty-log">
+                    {isPeopleLoading && <LoadingState variant="section" label="Loading people" />}
+                    {!isPeopleLoading && peopleError && <InlineMessage tone="error">{peopleError}</InlineMessage>}
+                    {!isPeopleLoading &&
+                      !peopleError &&
+                      employees.length === 0 &&
+                      'No employees have been added yet.'}
+                    {!isPeopleLoading &&
+                      !peopleError &&
+                      employees.length > 0 &&
+                      sortedEmployees.length === 0 &&
+                      'No employees match the current filters.'}
+                  </div>
+                )}
+                <Pagination
+                  pagination={employeePagination}
+                  total={sortedEmployees.length}
+                  noun="employees"
+                  onPageChange={setEmployeePage}
+                />
+              </div>
+            </div>
+
+          </section>}
+
+          {activePeopleTab === 'groups' && <section className="workspace">
+            <div>
+              <div className="card toolbar">
+                <input
+                  className="form-control"
+                  id="groupPageSearch"
+                  value={groupSearch}
+                  onChange={(event) => {
+                    setGroupSearch(event.target.value);
+                    setGroupPage(1);
+                  }}
+                  placeholder="Search groups..."
+                />
+                <button
+                  className={`btn btn-secondary${groupFiltersActive ? '' : ' people-reset-subtle'}`}
+                  type="button"
+                  onClick={() => {
+                    setGroupSearch('');
+                    setGroupPage(1);
+                  }}
+                  disabled={!groupFiltersActive}
+                >
+                  Reset
+                </button>
+              </div>
+
+              <div className="card table-card">
+                <table className="table people-group-table">
+                  <thead>
+                    <tr>
+                      <th>Group</th>
+                      <th>Description</th>
+                      <th>Members</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="groupRows">
+                    {!isPeopleLoading &&
+                      !peopleError &&
+                      groupPagination.items.map((group) => (
+                        <tr
+                          key={group.id}
+                          className={selectedGroup?.id === group.id ? 'people-selected-row' : ''}
+                          tabIndex={0}
+                          aria-selected={selectedGroup?.id === group.id}
+                          onClick={() => openGroupDrawer(group)}
+                          onKeyDown={(event) =>
+                            handleInteractiveRowKeyDown(event, () => openGroupDrawer(group))
+                          }
+                        >
+                          <td>
+                            <button
+                              className={`group-table-button${selectedGroup?.id === group.id ? ' active' : ''}`}
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                openGroupDrawer(group);
+                              }}
+                            >
+                              {group.name}
+                            </button>
+                          </td>
+                          <td className="people-muted-cell">
+                            {isEmptyDescription(group.description) ? '—' : group.description}
+                          </td>
+                          <td className="people-count-cell">{group.memberCount}</td>
+                          <td>
+                            {canManageGroups && <button
+                              className="link people-link-button"
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                openEditGroupModal(group);
+                              }}
+                            >
+                              Edit
+                            </button>}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+                {(isPeopleLoading || peopleError || filteredGroups.length === 0) && (
+                  <div className="people-empty-log">
+                    {isPeopleLoading && <LoadingState variant="section" label="Loading groups" />}
+                    {!isPeopleLoading && peopleError && <InlineMessage tone="error">{peopleError}</InlineMessage>}
+                    {!isPeopleLoading &&
+                      !peopleError &&
+                      groups.length === 0 &&
+                      'No groups have been added yet.'}
+                    {!isPeopleLoading &&
+                      !peopleError &&
+                      groups.length > 0 &&
+                      filteredGroups.length === 0 &&
+                      'No groups match the current filters.'}
+                  </div>
+                )}
+                <Pagination
+                  pagination={groupPagination}
+                  total={filteredGroups.length}
+                  noun="groups"
+                  onPageChange={setGroupPage}
+                />
+              </div>
+            </div>
+
+          </section>}
+        </main>
+      </AppLayout>
+
+      <DetailDrawer
+        isOpen={activePeopleTab === 'employees' && selectedEmployee !== null}
+        title="Employee details"
+        titleId="employeeDetailsTitle"
+        onClose={() => setSelectedEmployeeId(null)}
+      >
+        {selectedEmployee && (
+          <div className="people-detail-stack">
+            <div className="person people-detail-person">
+              <Avatar className="mini" name={selectedEmployee.name} photo={selectedEmployee.photo} />
+              <div>
+                <strong>{selectedEmployee.name}</strong>
+                <span>{selectedEmployee.email}</span>
+              </div>
+            </div>
+
+            <dl className="people-detail-list">
+              <div>
+                <dt>Role</dt>
+                <dd>{selectedEmployee.role}</dd>
+              </div>
+              <div>
+                <dt>System role</dt>
+                <dd>
+                  {canAssignRoles && selectedEmployee.userId !== null && selectedEmployee.systemRoleId !== null
+                    && selectedEmployee.id !== auth0User?.employee.id ? (
+                    <div className="people-system-role">
+                      <select
+                        className="form-control"
+                        aria-label={`System role of ${selectedEmployee.name}`}
+                        value={systemRoleDraft?.employeeId === selectedEmployee.id ? systemRoleDraft.roleId : selectedEmployee.systemRoleId}
+                        disabled={isSavingSystemRole}
+                        onChange={(event) => {
+                          setSystemRoleMessage(null);
+                          setSystemRoleDraft({ employeeId: selectedEmployee.id, roleId: Number(event.target.value) });
+                        }}
+                      >
+                        {systemRoles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
+                      </select>
+                      {systemRoleDraft?.employeeId === selectedEmployee.id && systemRoleDraft.roleId !== selectedEmployee.systemRoleId && (
+                        <button
+                          className="btn btn-primary people-button"
+                          type="button"
+                          disabled={isSavingSystemRole}
+                          onClick={() => void handleSaveSystemRole(selectedEmployee, systemRoleDraft.roleId)}
+                        >
+                          {isSavingSystemRole ? <Pending label="Saving" /> : 'Save'}
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    selectedEmployee.systemRole ?? '—'
+                  )}
+                  {systemRoleMessage?.employeeId === selectedEmployee.id && (
+                    <InlineMessage tone="error" className="people-inline-message" onDismiss={() => setSystemRoleMessage(null)}>{systemRoleMessage.text}</InlineMessage>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>Status</dt>
+                <dd>{selectedEmployee.status}</dd>
+              </div>
+              <div>
+                <dt>Sign-in</dt>
+                <dd>
+                  <SignInBadge employee={selectedEmployee} />
+                  {selectedEmployee.signIn === 'Invited' && selectedEmployee.invitationSentAt && (
+                    <small className="people-signin-detail">
+                      Invitation sent {dates.dateTime(selectedEmployee.invitationSentAt)}
+                    </small>
+                  )}
+                  {selectedEmployee.signIn === 'Invitation failed' && (
+                    <small className="people-signin-detail">{invitationErrorMessage(selectedEmployee.invitationError)}</small>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>Groups</dt>
+                <dd>
+                  {selectedEmployee.groups.length > 0
+                    ? selectedEmployee.groups.join(' · ')
+                    : 'No group assigned'}
+                </dd>
+              </div>
+            </dl>
+
+            {canManageEmployees && <button
+              className="btn btn-secondary people-button people-drawer-action"
+              type="button"
+              onClick={() => openEditEmployeeModal(selectedEmployee)}
+            >
+              Edit employee
+            </button>}
+            {canManageEmployees && !demoAccount && selectedEmployee.status === 'Active' && selectedEmployee.signIn !== 'Signed in' && <button
+              className="btn btn-secondary people-button people-drawer-action"
+              type="button"
+              disabled={isSendingInvitation}
+              onClick={() => void handleSendInvitation(selectedEmployee)}
+            >
+              {isSendingInvitation ? <Pending label="Sending" /> : selectedEmployee.signIn === 'Not invited' ? 'Send invitation' : 'Resend invitation'}
+            </button>}
+            {invitationMessage?.employeeId === selectedEmployee.id && (
+              <InlineMessage tone="error" className="people-inline-message" onDismiss={() => setInvitationMessage(null)}>{invitationMessage.text}</InlineMessage>
+            )}
+          </div>
+        )}
+      </DetailDrawer>
+
+      <DetailDrawer
+        isOpen={activePeopleTab === 'groups' && selectedGroup !== null}
+        title={selectedGroup?.name ?? 'Group details'}
+        titleId="groupDetailsTitle"
+        onClose={() => {
+          setSelectedGroupId(null);
+          setGroupMemberMessage('');
+          setSidePanelEmployeeId('');
+          setGroupMemberSearch('');
+        }}
+      >
+        {selectedGroup && (
+          <div className="people-detail-stack">
+            <div className="people-group-summary">
+              <span>Group details</span>
+              <p>
+                {isEmptyDescription(selectedGroup.description)
+                  ? 'No description'
+                  : selectedGroup.description}
+              </p>
+            </div>
+
+            <section className="people-drawer-section">
+              <div className="people-section-head">
+                <h3>Leaders</h3>
+                <span>See this group's reports</span>
+              </div>
+              {selectedGroupLeaders.length > 0 ? (
+                <div className="people-member-list">
+                  {selectedGroupLeaders.map((employee) => (
+                    <div className="people-member-row" key={employee.id}>
+                      <div className="person">
+                        <Avatar className="mini" name={employee.name} photo={employee.photo} />
+                        <div>
+                          <strong>{employee.name}</strong>
+                          <span>{employee.role}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="people-empty-inline">No leader assigned.</div>
+              )}
+            </section>
+
+            <section className="people-drawer-section">
+              <div className="people-section-head">
+                <h3>Members</h3>
+                <span>
+                  {members.length} employee{members.length === 1 ? '' : 's'}
+                </span>
+              </div>
+
+              {members.length > 0 ? (
+                <div className="people-member-list" id="groupPageMembers">
+                  {members.map((employee) => (
+                    <div className="people-member-row" key={employee.id}>
+                      <div className="person">
+                        <Avatar className="mini" name={employee.name} photo={employee.photo} />
+                        <div>
+                          <strong>{employee.name}</strong>
+                          <span>{employee.role}</span>
+                        </div>
+                      </div>
+                      {canManageGroups && <button
+                        className="link people-link-button people-remove-button"
+                        type="button"
+                        onClick={() => requestRemoveGroupMember(selectedGroup.id, employee.id)}
+                        disabled={removingGroupMemberId === employee.id}
+                        aria-label={`Remove ${employee.name} from ${selectedGroup.name}`}
+                      >
+                        {removingGroupMemberId === employee.id ? <Pending label="Removing" /> : 'Remove'}
+                      </button>}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="people-empty-inline">No employees in this group yet.</div>
+              )}
+            </section>
+
+            {canManageGroups && <section className="people-drawer-section people-member-add">
+              <div>
+                <strong>Add member</strong>
+                <span>Select an employee who is not already in this group.</span>
+              </div>
+              <EmployeeCombobox
+                employees={selectedGroupAvailableEmployees}
+                selectedEmployeeId={sidePanelEmployeeId}
+                search={groupMemberSearch}
+                onSearchChange={setGroupMemberSearch}
+                onSelect={(employeeId) => {
+                  setSidePanelEmployeeId(employeeId);
+                  setGroupMemberMessage('');
+                }}
+              />
+              <button
+                className="btn btn-primary people-button"
+                type="button"
+                onClick={() => handleAddGroupMember(selectedGroup.id, sidePanelEmployeeId)}
+                disabled={isAddingGroupMember || sidePanelEmployeeId === ''}
+              >
+                {isAddingGroupMember ? <Pending label="Adding" /> : 'Add to group'}
+              </button>
+              {groupMemberMessage !== '' && (
+                <InlineMessage tone="error">{groupMemberMessage}</InlineMessage>
+              )}
+            </section>}
+
+            {canManageGroups && <button
+              className="btn btn-secondary people-button people-drawer-action"
+              type="button"
+              onClick={() => openEditGroupModal(selectedGroup)}
+            >
+              Edit group details
+            </button>}
+          </div>
+        )}
+      </DetailDrawer>
+
+      {isCompanyRolesOpen && <Modal id="company-roles" title="Company roles" closeLabel="Close company roles" onClose={() => setIsCompanyRolesOpen(false)}
+        description="A role in use by employees cannot be removed. Roles that past campaigns refer to are archived, so their reports keep the name.">
+        <div className="modal-body">
+          {companyRoleMessage !== '' && <InlineMessage tone="error" className="people-inline-message">{companyRoleMessage}</InlineMessage>}
+          {companyRoleUsage === null && companyRoleMessage === '' && <LoadingState variant="section" label="Loading company roles" />}
+          {companyRoleUsage !== null && companyRoleUsage.filter((role) => !role.archived).length === 0 && <p className="people-empty-inline">No company roles yet.</p>}
+          {companyRoleUsage !== null && <ul className="people-role-list">
+            {companyRoleUsage.filter((role) => !role.archived).map((role) => (
+              <li key={role.id}>
+                <div>
+                  <strong>{role.name}</strong>
+                  <span>{role.employee_count} {role.employee_count === 1 ? 'employee' : 'employees'}{role.used_in_campaigns ? ' · used in campaigns' : ''}</span>
+                </div>
+                <button className="btn btn-secondary people-button danger-action" type="button"
+                  disabled={role.employee_count > 0 || removingCompanyRoleId !== null}
+                  title={role.employee_count > 0 ? 'Move its employees to another role first.' : undefined}
+                  onClick={() => void handleRemoveCompanyRole(role)}>
+                  {removingCompanyRoleId === role.id ? <Pending label="Removing" /> : role.used_in_campaigns ? 'Archive' : 'Delete'}
+                </button>
+              </li>
+            ))}
+          </ul>}
+        </div>
+      </Modal>}
+
+      {isEmployeeModalOpen && <Modal id="employee-modal" busy={isSavingEmployee || isImportingEmployees} onClose={closeEmployeeModal}
+        title={editingEmployeeId === null ? 'Add employee' : 'Edit employee'}
+        description={editingEmployeeId === null ? 'Add one employee manually or upload multiple employees from Excel.' : 'Update employee details and group memberships.'}>
+        <div className="modal-body">
+          {editingEmployeeId === null && (
+            <div className="add-tabs">
+              <button
+                className={`add-tab${employeeTab === 'manualPanel' ? ' active' : ''}`}
+                type="button"
+                onClick={() => setEmployeeTab('manualPanel')}
+              >
+                Manual entry
+              </button>
+              {canImportEmployees && <button
+                className={`add-tab${employeeTab === 'excelPanel' ? ' active' : ''}`}
+                type="button"
+                onClick={() => setEmployeeTab('excelPanel')}
+              >
+                Excel upload
+              </button>}
+            </div>
+          )}
+          <div
+            className={`panel${employeeTab === 'manualPanel' || editingEmployeeId !== null ? ' active' : ''}`}
+            id="manualPanel"
+          >
+            <form onSubmit={handleCreateEmployee}>
+            <div className="form-grid">
+              <div className="form-field field">
+                <label className="form-label">Full name <span aria-hidden="true">*</span></label>
+                <input
+                  className="form-control"
+                  placeholder="e.g. Anna Molnár"
+                  value={employeeForm.name}
+                  onChange={(event) =>
+                    updateEmployeeForm('name', event.target.value)
+                  }
+                  aria-invalid={employeeFormErrors.name ? true : undefined}
+                />
+                <FieldError message={employeeFormErrors.name} />
+              </div>
+              <div className="form-field field">
+                <label className="form-label" htmlFor="employeeRoleSelect">Role <span aria-hidden="true">*</span></label>
+                {companyRoles.length > 0 && (
+                  <select
+                    className="form-control"
+                    id="employeeRoleSelect"
+                    value={isNewCompanyRole ? NEW_ROLE : employeeForm.role}
+                    onChange={(event) => {
+                      const creating = event.target.value === NEW_ROLE;
+                      setIsNewCompanyRole(creating);
+                      updateEmployeeForm('role', creating ? '' : event.target.value);
+                    }}
+                    aria-invalid={employeeFormErrors.role && !isNewCompanyRole ? true : undefined}
+                  >
+                    <option value="" disabled>Choose a role…</option>
+                    {employeeForm.role !== '' && !isNewCompanyRole
+                      && !companyRoles.some((role) => role.name === employeeForm.role)
+                      && <option value={employeeForm.role}>{employeeForm.role}</option>}
+                    {companyRoles.map((role) => <option key={role.id} value={role.name}>{role.name}</option>)}
+                    <option value={NEW_ROLE}>+ New role…</option>
+                  </select>
+                )}
+                {(isNewCompanyRole || companyRoles.length === 0) && (
+                  <input
+                    className="form-control people-new-role-input"
+                    id={companyRoles.length === 0 ? 'employeeRoleSelect' : undefined}
+                    placeholder="e.g. Engineering Manager"
+                    aria-label="New role name"
+                    autoFocus={isNewCompanyRole}
+                    value={employeeForm.role}
+                    onChange={(event) =>
+                      updateEmployeeForm('role', event.target.value)
+                    }
+                    aria-invalid={employeeFormErrors.role ? true : undefined}
+                  />
+                )}
+                <FieldError message={employeeFormErrors.role} />
+              </div>
+              <div className="form-field field full">
+                <label className="form-label">Email address <span aria-hidden="true">*</span></label>
+                <input
+                  className="form-control"
+                  type="email"
+                  placeholder="anna.molnar@company.com"
+                  value={employeeForm.email}
+                  disabled={editingEmployeeLinked}
+                  aria-describedby={editingEmployeeLinked ? 'employee-email-locked' : undefined}
+                  onChange={(event) =>
+                    updateEmployeeForm('email', event.target.value)
+                  }
+                  aria-invalid={employeeFormErrors.email ? true : undefined}
+                />
+                {editingEmployeeLinked && <small id="employee-email-locked" className="people-field-note">
+                  The email cannot be changed after the sign-in account is created.</small>}
+                <FieldError message={employeeFormErrors.email} />
+              </div>
+              <div className="form-field field full">
+                <label className="form-label">Groups</label>
+                <GroupMultiSelect
+                  groups={groups}
+                  selectedGroupIds={employeeForm.groupIds}
+                  onChange={updateEmployeeGroups}
+                />
+              </div>
+            </div>
+            {employeeFormMessage !== '' && (
+              <InlineMessage tone="error">{employeeFormMessage}</InlineMessage>
+            )}
+            <div className="modal-actions">
+              <button
+                className="btn btn-secondary people-button"
+                type="button"
+                id="cancelManual"
+                onClick={closeEmployeeModal}
+                disabled={isSavingEmployee}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn btn-primary people-button"
+                type="submit"
+                disabled={isSavingEmployee}
+              >
+                {isSavingEmployee
+                  ? <Pending label="Saving" />
+                  : editingEmployeeId === null
+                    ? 'Save employee'
+                    : 'Update employee'}
+              </button>
+            </div>
+            </form>
+          </div>
+          {editingEmployeeId === null && canImportEmployees && <div
+            className={`panel${employeeTab === 'excelPanel' ? ' active' : ''}`}
+            id="excelPanel"
+          >
+            <ImportPanel
+              title="Upload Excel file"
+              description={`Use the .xlsx template: name, email, company role and system role, one employee per row. ${canAssignRoles ? 'Leave the system role empty to add people as Employee.' : 'Leave the system role empty: people are added as Employee, and only users allowed to assign roles can choose another one.'} Its Instructions sheet explains each column. Up to 1000 rows, 2 MB.`}
+              file={employeeImportFile}
+              message={employeeImportMessage}
+              errors={employeeImportErrors}
+              templateUrl={employeeTemplateUrl}
+              templateName="upload_employee_empty_template.xlsx"
+              uploadLabel="Upload employees"
+              uploadingLabel="Uploading..."
+              isUploading={isImportingEmployees}
+              onFileChange={(file) => {
+                setEmployeeImportFile(file);
+                setEmployeeImportMessage('');
+                setEmployeeImportErrors([]);
+              }}
+              onUpload={handleImportEmployees}
+            />
+          </div>}
+        </div>
+      </Modal>}
+
+      {isGroupsModalOpen && <Modal id="group-modal" className="group-modal" busy={isSavingGroup || isImportingGroups} onClose={closeGroupModal}
+        title={editingGroupId === null ? 'Add group' : 'Edit group'}
+        description={editingGroupId === null ? 'Create a new group in your organization.' : 'Update group name and description.'}>
+        <div className="modal-body">
+          {editingGroupId === null && <div className="add-tabs">
+            <button
+              className={`add-tab${groupTab === 'groupManualPanel' ? ' active' : ''}`}
+              type="button"
+              onClick={() => setGroupTab('groupManualPanel')}
+            >
+              Manual entry
+            </button>
+            {!demoAccount && <button
+              className={`add-tab${groupTab === 'groupExcelPanel' ? ' active' : ''}`}
+              type="button"
+              onClick={() => setGroupTab('groupExcelPanel')}
+            >
+              Excel import
+            </button>}
+          </div>}
+          <div
+            className={`panel${groupTab === 'groupManualPanel' || editingGroupId !== null ? ' active' : ''}`}
+            id="groupManualPanel"
+          >
+            <form onSubmit={handleSaveGroup}>
+              <div className="form-grid group-form-grid">
+                <div className="form-field field full">
+                  <label className="form-label">Group name <span aria-hidden="true">*</span></label>
+                  <input
+                    className="form-control"
+                    id="groupNameInput"
+                    placeholder="e.g. Engineering"
+                    value={groupForm.name}
+                    onChange={(event) =>
+                      updateGroupForm('name', event.target.value)
+                    }
+                  />
+                </div>
+                <div className="form-field field full">
+                  <label className="form-label">Description <span className="optional-label">optional</span></label>
+                  <textarea
+                    className="form-control"
+                    id="groupDescriptionInput"
+                    placeholder="Describe the purpose of this group..."
+                    value={groupForm.description}
+                    onChange={(event) =>
+                      updateGroupForm('description', event.target.value)
+                    }
+                  />
+                </div>
+                <div className="form-field field full">
+                  <label className="form-label">Leaders <span className="optional-label">optional</span></label>
+                  <GroupMultiSelect
+                    groups={leaderOptions}
+                    selectedGroupIds={groupForm.leaderIds}
+                    onChange={(leaderIds) => updateGroupForm('leaderIds', leaderIds)}
+                    noun="leaders"
+                  />
+                  <small className="people-field-note">Leaders see this group's reports, even if they are not members.</small>
+                </div>
+              </div>
+              {groupFormMessage !== '' && (
+                <InlineMessage tone="error">{groupFormMessage}</InlineMessage>
+              )}
+              <div className="modal-actions">
+                <button
+                  className="btn btn-secondary people-button"
+                  type="button"
+                  id="cancelGroups"
+                  onClick={closeGroupModal}
+                  disabled={isSavingGroup}
+                >
+                  Cancel
+                </button>
+                <button
+                  className="btn btn-primary people-button"
+                  type="submit"
+                  disabled={isSavingGroup}
+                >
+                  {isSavingGroup
+                    ? <Pending label="Saving" />
+                    : editingGroupId === null
+                      ? 'Create group'
+                      : 'Save changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+          {editingGroupId === null && !demoAccount && <div
+            className={`panel${groupTab === 'groupExcelPanel' ? ' active' : ''}`}
+            id="groupExcelPanel"
+          >
+            <ImportPanel
+              title="Import groups from Excel"
+              description="Use the .xlsx template: group name and an optional description, one group per row. Its Instructions sheet explains the rules. Up to 1000 rows, 2 MB."
+              file={groupImportFile}
+              message={groupImportMessage}
+              errors={groupImportErrors}
+              templateUrl={groupTemplateUrl}
+              templateName="upload_group_empty_template.xlsx"
+              uploadLabel="Import groups"
+              uploadingLabel="Importing..."
+              isUploading={isImportingGroups}
+              onFileChange={(file) => {
+                setGroupImportFile(file);
+                setGroupImportMessage('');
+                setGroupImportErrors([]);
+              }}
+              onUpload={handleImportGroups}
+            />
+          </div>}
+        </div>
+      </Modal>}
+    </div>
+  );
+}

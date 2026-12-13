@@ -1,0 +1,111 @@
+services:
+  db:
+    image: postgres:17
+    container_name: performance-evaluation-db
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+    ports:
+      - "5433:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+
+    container_name: performance-evaluation-backend
+
+    ports:
+      - "8000:8000"
+
+    volumes:
+      - ./backend:/app
+
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      AUTH0_DOMAIN: ${AUTH0_DOMAIN}
+      AUTH0_AUDIENCE: ${AUTH0_AUDIENCE}
+      AUTH0_CLIENT_ID: ${AUTH0_CLIENT_ID}
+      AUTH0_DB_CONNECTION: ${AUTH0_DB_CONNECTION}
+      APP_TIMEZONE: Europe/Budapest
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      OPENAI_ANALYSIS_MODEL: ${OPENAI_ANALYSIS_MODEL}
+      # Optional: another provider (openai | openai_compatible | anthropic | gemini); empty keeps OpenAI.
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_JSON_MODE: ${AI_JSON_MODE:-}
+      AI_REASONING_EFFORT: ${AI_REASONING_EFFORT:-}
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_STARTTLS: "false"
+      SMTP_FROM: compass@localhost
+      SMTP_FROM_NAME: Mirra
+      FRONTEND_URL: http://localhost:5173
+      DEMO_ACCOUNT_EMAILS: ${DEMO_ACCOUNT_EMAILS:-}
+      DEMO_VISIBLE_CAMPAIGN_IDS: ${DEMO_VISIBLE_CAMPAIGN_IDS:-}
+
+    depends_on:
+      - db
+      - mailpit
+
+  lifecycle-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    command: ["python", "-m", "workers.campaign_lifecycle_worker"]
+    restart: unless-stopped
+    volumes:
+      - ./backend:/app
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      APP_TIMEZONE: Europe/Budapest
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_STARTTLS: "false"
+      SMTP_FROM: compass@localhost
+      SMTP_FROM_NAME: Mirra
+      FRONTEND_URL: http://localhost:5173
+      DEMO_ACCOUNT_EMAILS: ${DEMO_ACCOUNT_EMAILS:-}
+    depends_on:
+      - db
+      - mailpit
+
+  # Catches every email locally; open http://localhost:8025 to read them. Nothing leaves your machine.
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: performance-evaluation-mailpit
+    ports:
+      - "8025:8025"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+
+    environment:
+      VITE_AUTH0_DOMAIN: ${AUTH0_DOMAIN}
+      VITE_AUTH0_CLIENT_ID: ${VITE_AUTH0_CLIENT_ID:-}
+      VITE_AUTH0_AUDIENCE: ${AUTH0_AUDIENCE}
+
+    container_name: performance-evaluation-frontend
+
+    ports:
+      - "5173:5173"
+
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:

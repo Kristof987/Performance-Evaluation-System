@@ -29,3 +29,11 @@ __pycache__/
 
 # Environment variables / secrets
 .env
+.env.*
+!.env.example
+
+# Database dumps can contain personal data; never commit them
+*.dump
+*.sql.gz
+
+backend/benchmark/results/

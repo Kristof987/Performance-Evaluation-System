@@ -1,0 +1,107 @@
+.login-page {
+  display: grid;
+  grid-template-columns: minmax(390px, 40%) minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+  color: var(--color-text);
+}
+
+.login-panel {
+  display: grid;
+  min-width: 0;
+  padding: clamp(28px, 4vw, 56px) clamp(28px, 5vw, 72px);
+  background: var(--color-surface);
+}
+
+.login-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  width: fit-content;
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.login-content {
+  align-self: center;
+  width: 100%;
+  max-width: 400px;
+  margin: 44px auto;
+}
+
+.login-content h1 {
+  margin: 0 0 10px;
+  font: 700 clamp(28px, 3vw, 36px)/1.18 var(--font-sans);
+  letter-spacing: -0.035em;
+}
+
+.login-intro {
+  margin: 0 0 24px;
+  color: var(--color-text-secondary);
+  line-height: 1.55;
+}
+
+.login-auth0 {
+  display: grid;
+  gap: 12px;
+}
+
+.login-auth0 h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.login-auth0 p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.login-auth0-action { min-height: 46px; }
+
+.login-visual {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: clamp(48px, 8vw, 128px);
+  border-left: 1px solid var(--color-border);
+  background: var(--color-surface-subtle);
+}
+
+.login-visual-copy {
+  max-width: 560px;
+}
+
+.login-visual h2 {
+  margin: 52px 0 20px;
+  font: 650 clamp(32px, 3.5vw, 54px)/1.14 var(--font-sans);
+  letter-spacing: -0.045em;
+}
+
+.login-visual p {
+  max-width: 420px;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+@media (max-width: 1050px) {
+  .login-page { grid-template-columns: minmax(350px, 46%) minmax(0, 1fr); }
+  .login-panel { padding-inline: clamp(24px, 4vw, 48px); }
+  .login-visual { padding: clamp(32px, 5vw, 64px); }
+  .login-visual h2 { font-size: clamp(30px, 3.5vw, 42px); }
+}
+
+@media (max-width: 740px) {
+  .login-page { grid-template-columns: minmax(0, 1fr); }
+  .login-panel { min-height: 100vh; min-height: 100dvh; padding: 28px clamp(20px, 6vw, 48px); }
+  .login-visual { display: none; }
+}
+
+@media (max-height: 660px) and (min-width: 741px) {
+  .login-content { margin-block: 24px; }
+  .login-intro { margin-bottom: 20px; }
+}
