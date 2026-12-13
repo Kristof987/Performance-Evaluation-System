@@ -19,14 +19,12 @@ MSc thesis project · Budapest University of Technology and Economics (BME VIK) 
 
 ## 🔗 Live demo
 
-| | |
-|---|---|
-| **App** | **[Open the live demo](https://pf-fe-integrate-datab-77b633.thankfulpond-57ecd7e3.polandcentral.azurecontainerapps.io)** |
-| **Email** | `kokristof2002+mirrademo@gmail.com` |
-| **Password** | `<PASSWORD>` |
+**[Open the live demo](https://pf-fe-integrate-datab-77b633.thankfulpond-57ecd7e3.polandcentral.azurecontainerapps.io)**
 
-You are signed in as an **HR user** of a fictional company, with fictional people and answers. You can browse every report and AI analysis, read all answers, and create forms, campaigns and employees.
-To keep the demo free and safe, this account **cannot** start AI generation, send emails, import from Excel, reset its password, or change workspace settings and permissions (they are read-only).
+Demo credentials are available on request (kokristof2002@gmail.com) or in my application email.
+
+The demo account is an **HR user** of a fictional company, with fictional people and answers. It can browse every report and AI analysis, read all answers, and create forms, campaigns and employees.
+To keep the demo free and safe, it **cannot** start AI generation, send emails, import from Excel, reset its password, or change workspace settings and permissions (they are read-only).
 
 > The first page load can take a few seconds while the app wakes up.
 
