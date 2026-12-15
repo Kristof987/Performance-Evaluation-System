@@ -39,7 +39,7 @@ def send(recipient: str, subject: str, text_body: str, html_body: str) -> None:
         raise EmailNotConfigured("Email sending is not configured")
     message = EmailMessage()
     message["Subject"] = subject
-    message["From"] = formataddr((sender_name(), os.getenv("SMTP_FROM", "compass@localhost")))
+    message["From"] = formataddr((sender_name(), os.getenv("SMTP_FROM", "mirra@localhost")))
     message["To"] = recipient
     message.set_content(text_body)
     message.add_alternative(html_body, subtype="html")
