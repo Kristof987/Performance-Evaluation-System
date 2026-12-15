@@ -1,5 +1,3 @@
-"""The HR home page: campaign overview, participants, deadlines and upcoming reviews."""
-
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 

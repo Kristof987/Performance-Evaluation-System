@@ -264,7 +264,6 @@ export default function Forms() {
     if (!canManageForms) return;
     requestNavigation(() => setExcelOpen(true));
   }
-  /** Opens an Excel-imported questionnaire as an unsaved draft of the current tab (form or template). */
   async function importExcelForm(imported: ExcelFormDraft) {
     if (!canManageForms) throw new Error('Form import is unavailable.');
     let catalog = await fetchSections(getAccessTokenSilently);
@@ -582,10 +581,8 @@ function SectionBlock({ block, name, selected, onSelect, onAdd, onRemove, onDele
     <button type="button" className="forms-add-in-section" onClick={onAdd}>Add question to {name}</button>
   </div>;
 }
-/** Labelling every value (an anchored scale) is offered for scales of at most this many values. */
 const MAX_LABELLED_SCALE_POINTS = 11;
 const scalePoints = (question: FormQuestion) => (question.scale_max ?? 5) - (question.scale_min ?? 1) + 1;
-/** In every-value mode the endpoint labels mirror the first and last value label, for screens that only show those. */
 function withValueLabels(labels: string[]): Partial<FormQuestion> {
   return { scale_labels: labels, min_label: labels[0] ?? '', max_label: labels[labels.length - 1] ?? '' };
 }

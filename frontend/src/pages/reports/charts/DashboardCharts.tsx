@@ -36,7 +36,6 @@ function axisProps(theme: ChartTheme) {
 
 type ScoreBarRow = { id: number; name: string; score: number | null; previous?: number | null; muted?: boolean };
 
-/** Horizontal score bars; the bar colour follows the score, the dashed line marks the reference. */
 export function ScoreBars({ theme, rows, reference, referenceLabel, onSelect }: { theme: ChartTheme; rows: ScoreBarRow[]; reference?: number | null; referenceLabel?: string; onSelect?: (id: number) => void }) {
   const data = rows.filter((row) => row.score !== null).map((row) => ({ ...row, label: shorten(row.name), fullName: row.name }));
   const tip = ({ active, payload }: TooltipProps) => {
@@ -61,7 +60,6 @@ export function ScoreBars({ theme, rows, reference, referenceLabel, onSelect }: 
 
 type ComparedSeries = { id: number; name: string; color: string; values: Record<string, number | null> };
 
-/** One bar per compared group in each category; group colours come from the group, not its rank. */
 export function GroupedBars({ theme, categories, series, reference }: { theme: ChartTheme; categories: Array<{ id: number; name: string }>; series: ComparedSeries[]; reference?: number | null }) {
   const data = categories.map((category) => ({ label: shorten(category.name, 16), fullName: category.name, ...Object.fromEntries(series.map((item) => [`g${item.id}`, item.values[String(category.id)] ?? null])) }));
   return <ResponsiveContainer width="100%" height={280}>
@@ -79,7 +77,6 @@ export function GroupedBars({ theme, categories, series, reference }: { theme: C
 
 export type HeatmapRow = { id: number; name: string; color?: string; cells: Record<string, { score: number | null; availability: string }>; emphasis?: boolean };
 
-/** Groups × sections; hatched cells were withheld by the privacy threshold. */
 export function Heatmap({ theme, sections, rows, onCell }: { theme: ChartTheme; sections: Array<{ id: number; name: string }>; rows: HeatmapRow[]; onCell?: (sectionId: number, groupId: number | null) => void }) {
   const ink = scoreInk(theme);
   return <div className="reports-heatmap-wrap"><table className="reports-heatmap">
@@ -150,7 +147,6 @@ export type TrendSeries = { key: string; name: string; color: string; dashed?: b
 
 type ChartClick = { activeTooltipIndex?: number | string | null } | null | undefined;
 
-/** Recharts passes the bar's drawing props; the row we gave it is under payload. */
 const clickedId = (entry: unknown) => {
   const item = entry as { id?: unknown; payload?: { id?: unknown } } | null;
   const id = item?.payload?.id ?? item?.id;
@@ -190,7 +186,6 @@ export function ChartCard({ id, title, subtitle, actions, className = '', childr
 
 export type ScatterPoint = { id: number; name: string; peer: number; self: number; color: string };
 
-/** Each employee's self rating against their peer rating; above the diagonal = rates themself higher. */
 export function SelfPeerScatter({ theme, points, onSelect }: { theme: ChartTheme; points: ScatterPoint[]; onSelect?: (id: number) => void }) {
   const values = points.flatMap((point) => [point.peer, point.self]);
   const low = Math.max(1, Math.floor(Math.min(...values) * 2) / 2 - 0.5);
@@ -216,7 +211,6 @@ export function SelfPeerScatter({ theme, points, onSelect }: { theme: ChartTheme
   </ResponsiveContainer>;
 }
 
-/** Up to three profiles on the same sections: the employee, their group and the campaign. */
 export function ProfileRadar({ theme, sections, series, onSelect }: { theme: ChartTheme; sections: Array<{ id: number; name: string }>; onSelect?: (sectionId: number) => void; series: Array<{ key: string; name: string; color: string; values: Record<string, number | null>; dashed?: boolean; filled?: boolean }> }) {
   const data = sections.map((section) => ({ label: shorten(section.name, 16), fullName: section.name, ...Object.fromEntries(series.map((item) => [item.key, item.values[String(section.id)] ?? null])) }));
   return <ResponsiveContainer width="100%" height={340}>
@@ -232,11 +226,9 @@ export function ProfileRadar({ theme, sections, series, onSelect }: { theme: Cha
   </ResponsiveContainer>;
 }
 
-/** Self minus peer per section: right of zero = rates themself higher than peers do. */
 type GapLabels = { self: string; peer: string; gap: string };
 const SELF_PEER: GapLabels = { self: 'Self rating', peer: 'Peer rating', gap: 'Gap' };
 
-/** Signed difference of two ratings per row: self against peer by default, or any pair named in labels. */
 export function GapBars({ theme, rows, onSelect, labels = SELF_PEER }: { theme: ChartTheme; rows: Array<{ id: number; name: string; peer: number; self: number }>; onSelect?: (sectionId: number) => void; labels?: GapLabels }) {
   const data = rows.map((row) => ({ ...row, gap: Number((row.self - row.peer).toFixed(2)), label: shorten(row.name), fullName: row.name }));
   const extent = Math.max(0.5, ...data.map((row) => Math.abs(row.gap)));

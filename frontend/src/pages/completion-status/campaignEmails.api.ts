@@ -54,7 +54,6 @@ export const fetchReminderRecipients = (getAccessToken: AccessTokenGetter, campa
 export const setLaunchEmail = (getAccessToken: AccessTokenGetter, campaignId: number, enabled: boolean) =>
   request<CampaignEmailOverview>(getAccessToken, `/campaigns/${campaignId}/emails/launch`, json('PUT', { enabled }));
 
-/** Without employee ids everyone with unfinished evaluations is reminded. */
 export const sendReminderNow = (getAccessToken: AccessTokenGetter, campaignId: number, employeeIds?: number[]) =>
   request<ManualReminderResult>(getAccessToken, `/campaigns/${campaignId}/emails/send`,
     json('POST', employeeIds ? { employee_ids: employeeIds } : {}));

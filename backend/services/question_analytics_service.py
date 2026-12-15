@@ -1,5 +1,3 @@
-"""Snapshot-only, raw-answer Reports distributions; independent of Section scoring."""
-
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from hashlib import sha256
@@ -27,14 +25,12 @@ class Observation:
 
 
 def _options(question: dict) -> list[dict]:
-    """Issued choice options: validated before issuing to be at least two, each with a unique id and a label."""
     # Generated option IDs identify issued answers, not cross-Form semantics.
     return [{"value": option["id"], "label": option["label"],
              "definition": {k: v for k, v in option.items() if k not in {"id", "value"}}} for option in question["options"]]
 
 
 def _definition(question: dict, section_id: int | None) -> tuple[str, dict]:
-    """A question's content key (stable across campaigns while the question is unchanged) and its metadata."""
     kind, text = question["type"], question["text"]
     bounds, options = rating_range(question), []
     if kind == "Scale":
@@ -56,7 +52,6 @@ def _definition(question: dict, section_id: int | None) -> tuple[str, dict]:
 
 
 def _collect(rows: list[Any], db: Session, *, include_text: bool = False):
-    """Issued questions and submitted answers; both were validated against the snapshot when saved."""
     definitions: dict[str, dict] = {}
     observations: list[Observation] = []
     issued_scopes: dict[str, set[tuple[int | None, int | None, int, str]]] = defaultdict(set)
@@ -140,13 +135,11 @@ def _peer_release_allowed(cohort: list[Observation], *, single_employee: bool) -
 
 
 def _self_release_allowed(cohort: list[Observation], *, single_employee: bool) -> bool:
-    """One employee's own answers are shown; a cohort's only with enough employees."""
     return single_employee or len({item.evaluatee_id for item in cohort}) >= reporting_service.min_aggregate_evaluatees()
 
 
 @dataclass(frozen=True)
 class Prepared:
-    """One campaign's questions and answers, collected once for any number of question reports."""
     campaign_id: int
     rows: list[Any]
     aggregate_access: bool
@@ -197,7 +190,6 @@ def build_question_report(campaign_id: int, actor: models.User, db: Session, *, 
 
 
 def build_rating_distribution_report(campaign_id: int, actor: models.User, db: Session) -> dict:
-    """Re-bin only already-released peer-question counts; never infer suppressed answers."""
     questions = build_question_report(campaign_id, actor, db, evaluation_type="peer")["questions"]
     bins = ((0, 1), (1, 2), (2, 3), (3, 4), (4, 5))
 

@@ -7,7 +7,6 @@ const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:
  */
 const stack: object[] = [];
 
-/** Dialog keyboard behaviour: focus moves in on open, Tab stays inside, Escape closes, focus returns to the opener. */
 export function useDialog(ref: RefObject<HTMLElement | null>, onEscape: (() => void) | undefined, active = true) {
   const escape = useRef(onEscape);
   useEffect(() => { escape.current = onEscape; });

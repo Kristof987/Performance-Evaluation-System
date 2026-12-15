@@ -79,7 +79,6 @@ class LLMProvider(Protocol):
 
 
 def validated(schema: type[BaseModel], data) -> BaseModel:
-    """Every provider's answer is checked against our own schema, whatever the provider promised."""
     try:
         if isinstance(data, (str, bytes)):
             return schema.model_validate_json(data)
@@ -99,7 +98,6 @@ _override: ContextVar[LLMSettings | None] = ContextVar("llm_settings_override", 
 
 @contextmanager
 def override(settings: LLMSettings):
-    """Run the calls inside with these settings instead of the deployment's (used by the benchmark)."""
     token = _override.set(settings)
     try:
         yield
@@ -133,7 +131,6 @@ def _api_key(provider: str) -> str:
 
 
 def settings(model: str | None = None) -> LLMSettings:
-    """The deployment's settings; `model` (the workspace's choice) replaces the configured model."""
     active = _override.get()
     if active is not None:
         return active

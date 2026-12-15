@@ -39,7 +39,6 @@ def role_of(evaluation: "EvaluationSections", current_roles: Mapping[int, int]) 
 
 @dataclass(frozen=True)
 class ScoreResult:
-    """Contributor count is reviewers/employees per Section, reportable Sections for Overall."""
     score: float | None
     availability: Availability
     contributor_count: int = 0
@@ -61,19 +60,16 @@ class AggregateScores:
 
 
 def normalize_rating(answer: int, scale_min: int, scale_max: int) -> float | None:
-    """Map a rating inside its issued range to the inclusive 1-5 performance scale."""
     if not scale_min <= answer <= scale_max:
         return None
     return 1 + 4 * (answer - scale_min) / (scale_max - scale_min)
 
 
 def rating_range(question: dict) -> tuple[int, int] | None:
-    """An issued Scale question always carries integer limits; other types have none."""
     return (question["scale_min"], question["scale_max"]) if question.get("type") == "Scale" else None
 
 
 def iter_snapshot_sections(snapshot: dict | None):
-    """Yield (stable Section ID, nested questions) in issued block order; unissued records have none."""
     # Pre-v2 list snapshots were kept as schema_version 1 and never contribute Section scores.
     for block in snapshot["questions"] if snapshot and snapshot.get("schema_version") == 2 else []:
         if block.get("type") == "section":
@@ -85,7 +81,6 @@ def snapshot_section_ids(snapshot: object) -> frozenset[int]:
 
 
 def score_evaluation(assignment: models.FilledForm) -> EvaluationSections | None:
-    """A draft has no Section score; answers were validated against the issued snapshot when saved."""
     if assignment.finish_date is None:
         return None
     blocks = list(iter_snapshot_sections(assignment.form_snapshot))
@@ -105,7 +100,6 @@ def score_evaluation(assignment: models.FilledForm) -> EvaluationSections | None
 
 
 def _reviewer_sections(evaluations: Sequence[EvaluationSections], evaluatee_id: int) -> tuple[dict[int, dict[int, float]], dict[int, dict[int, float]]]:
-    """Per Section, each reviewer's score of the employee: peers apart from the self-evaluation."""
     peer: dict[int, dict[int, float]] = defaultdict(dict)
     self_scores: dict[int, dict[int, float]] = defaultdict(dict)
     for evaluation in evaluations:
@@ -184,12 +178,10 @@ def _cohort_scores(evaluations: Sequence[EvaluationSections], campaign_id: int, 
 
 
 def group_scores(evaluations: Sequence[EvaluationSections], campaign_id: int, *, aggregate_access: bool = False) -> dict[int, AggregateScores]:
-    """Attribute evaluations to their recorded assignment group, not current memberships."""
     return _cohort_scores(evaluations, campaign_id, lambda evaluation: evaluation.company_group_id, aggregate_access=aggregate_access)
 
 
 def role_scores(evaluations: Sequence[EvaluationSections], campaign_id: int, evaluatee_roles: Mapping[int, int], *, aggregate_access: bool = False) -> dict[int, AggregateScores]:
-    """Use the evaluated employee's company role, never the evaluator's role."""
     return _cohort_scores(evaluations, campaign_id, lambda evaluation: role_of(evaluation, evaluatee_roles), aggregate_access=aggregate_access)
 
 

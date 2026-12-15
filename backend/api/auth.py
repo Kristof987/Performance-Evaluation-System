@@ -1,5 +1,3 @@
-"""Authentication endpoint: who the signed-in user is and what they may do."""
-
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 

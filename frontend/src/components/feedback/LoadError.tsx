@@ -1,6 +1,5 @@
 import InlineMessage from './InlineMessage';
 
-/** Something that couldn't load, with a way to try again. */
 export default function LoadError({ message, onRetry, retryLabel = 'Retry', className }: {
   message: string;
   onRetry: () => void;

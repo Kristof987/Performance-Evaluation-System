@@ -1,5 +1,3 @@
-"""Personal appearance preferences."""
-
 from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session

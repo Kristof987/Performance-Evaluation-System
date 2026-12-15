@@ -221,7 +221,6 @@ class UserPreferences(Base):
 
 
 class ProfilePhoto(Base):
-    """An employee's current photo; a new upload gets a new random ID so old URLs stop working."""
     __tablename__ = "profile_photos"
 
     id = Column(String(32), primary_key=True)
@@ -232,7 +231,6 @@ class ProfilePhoto(Base):
 
 
 class WorkspaceSettings(Base):
-    """One row per workspace scope; a missing row means every default applies."""
     __tablename__ = "workspace_settings"
 
     scope_key = Column(String(32), primary_key=True, default="default")
@@ -357,7 +355,6 @@ class AggregateAIAnalysis(Base):
 
 
 class AIPromptVersion(Base):
-    """The exact prompt text behind a prompt version hash."""
     __tablename__ = "ai_prompt_versions"
 
     version = Column(String(120), primary_key=True)
@@ -623,7 +620,6 @@ class CampaignArchiveEvent(Base):
 
 
 class CampaignReminder(Base):
-    """An extra reminder email, sent a number of calendar days before the campaign ends."""
     __tablename__ = "campaign_reminders"
 
     id = Column(Integer, primary_key=True)
@@ -639,7 +635,6 @@ class CampaignReminder(Base):
 
 
 class EmailDelivery(Base):
-    """One email to one person; the dedupe key makes every scheduled email go out at most once."""
     __tablename__ = "email_deliveries"
 
     id = Column(Integer, primary_key=True)

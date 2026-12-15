@@ -12,7 +12,6 @@ import ReportsEmptyState from './components/ReportsEmptyState';
 import type { ReportCampaignOption } from './types/reports.types';
 import './reports.css';
 
-/** A4 landscape with 10 mm margins, in CSS pixels. */
 const PRINTABLE_WIDTH = 1040;
 import LoadError from '../../components/feedback/LoadError';
 import LoadingState from '../../components/feedback/LoadingState';

@@ -8,7 +8,6 @@ type UrlField<T> = {
   defaultValue: T;
   parse: (raw: string) => T | null;
   serialize?: (value: T) => string;
-  /** true: changing the value adds a browser history entry (Back undoes it); false: replaces it. */
   push?: boolean;
 };
 

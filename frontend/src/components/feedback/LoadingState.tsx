@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import './feedback.css';
 
-/** Waiting this long before showing anything keeps fast loads from flashing a spinner. */
 const SHOW_AFTER_MS = 400;
 
 type Variant = 'screen' | 'page' | 'section';

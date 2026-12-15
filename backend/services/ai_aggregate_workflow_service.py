@@ -1,5 +1,3 @@
-"""Versioned HR workflow for campaign and assigned group AI reports."""
-
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
@@ -126,7 +124,6 @@ def list_analyses(db: Session, campaign_id: int, scope_type: str, scope_id: int 
 
 def generate(db: Session, campaign_id: int, scope_type: str, scope_id: int | None, *, actor: models.User,
              job_id: int | None = None) -> dict:
-    """One context, one paid call, one Draft; the job queue already allows one generation per scope."""
     context = _context(db, campaign_id, scope_type, scope_id, actor)
     _writable(context, db, actor)
     if not context.evidence:

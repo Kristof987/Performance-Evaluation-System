@@ -55,12 +55,10 @@ def get_current_employee(user: models.User = Depends(get_current_user)) -> model
 
 
 def deny_demo_account(user: models.User = Depends(get_current_user)) -> None:
-    """Route dependency for actions a shared demo login must not take (see services/demo_account.py)."""
     demo_account.require_not_demo(user)
 
 
 def require_permission(*permission_names: str) -> Callable[..., models.User]:
-    """Use as Depends(require_permission("campaigns.manage")); several names mean any of them."""
     def check_permission(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)) -> models.User:
         if not permissions.has_permission(user, db, *permission_names):
             raise HTTPException(status_code=403, detail="Insufficient permissions")

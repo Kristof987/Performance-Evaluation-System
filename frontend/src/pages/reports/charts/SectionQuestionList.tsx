@@ -64,7 +64,6 @@ function Spread({ theme, question }: { theme: ChartTheme; question: SectionQuest
   </span>;
 }
 
-/** Every answer option against every scope, so a low average can be traced to the group that drives it. */
 function Breakdown({ theme, question, groups, colorOf, allLabel }: { theme: ChartTheme; question: SectionQuestion; groups: Array<{ id: number; name: string }>; colorOf: (id: number) => string; allLabel: string }) {
   const scopes = [
     { key: 'all', name: allLabel, color: undefined as string | undefined, cell: question as SectionQuestionCell },
@@ -87,10 +86,8 @@ function Breakdown({ theme, question, groups, colorOf, allLabel }: { theme: Char
 }
 
 export default function SectionQuestionList({ theme, campaignId, sectionId, groupIds, colorOf, getAccessToken, dimension = 'groups', allLabel: allOverride }: {
-  /** Name of the campaign-wide column, when it is not simply all groups or roles. */
   allLabel?: string;
   theme: ChartTheme;
-  /** Whether groupIds are groups or company roles. */
   dimension?: 'groups' | 'roles';
   campaignId: number;
   sectionId: number;

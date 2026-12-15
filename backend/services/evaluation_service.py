@@ -1,5 +1,3 @@
-"""Filling in questionnaires: what an employee may see and edit, answer validation, drafts and submission."""
-
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
@@ -19,7 +17,6 @@ def issued_employee_questions(filled_form: models.FilledForm) -> list[dict]:
 
 
 def questionnaire_can_edit(campaign: models.Campaign, filled_form: models.FilledForm, now: datetime) -> bool:
-    """Filling ends at the deadline; Review is for discussing stable results, so it never reopens."""
     return (filled_form.finish_date is None
             and campaign.status == models.CampaignStatus.ACTIVE.value
             and not campaign.is_archived and campaign.start_date <= now
@@ -28,7 +25,6 @@ def questionnaire_can_edit(campaign: models.Campaign, filled_form: models.Filled
 
 
 def list_employee_evaluations(employee: models.Employee, db: Session, *, include_closed: bool = False) -> list[dict]:
-    """Open work in Active and Review; with `include_closed`, also what was submitted in Closed campaigns."""
     rows = (
         db.query(
             models.FilledForm,

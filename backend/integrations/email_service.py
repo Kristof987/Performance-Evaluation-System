@@ -1,5 +1,3 @@
-"""Templated email over SMTP. Locally SMTP points at Mailpit, which keeps every message instead of sending it."""
-
 import html
 import logging
 import os
@@ -27,7 +25,6 @@ def _template(name: str) -> Template:
 
 
 def render(template: str, values: dict[str, object]) -> tuple[str, str, str]:
-    """Fill `<template>.txt` (first line is the subject) and `<template>.html`; values are escaped for HTML."""
     text_values = {key: str(value) for key, value in values.items()}
     subject_line, _, body = _template(f"{template}.txt").substitute(text_values).partition("\n")
     if not subject_line.startswith("Subject: "):

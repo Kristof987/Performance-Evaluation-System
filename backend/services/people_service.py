@@ -1,5 +1,3 @@
-"""Business logic of the organisation: employees, company roles, groups, group leaders and imports."""
-
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
@@ -40,7 +38,6 @@ def group_leader_ids(group_ids: list[int] | None, db: Session) -> dict[int, list
 
 
 def set_group_leaders(group_id: int, leader_ids: list[int], db: Session) -> list[int]:
-    """Leaders need not be members: a manager can lead a team without being evaluated in it."""
     wanted = sorted(set(leader_ids))
     if wanted:
         found = {employee_id for (employee_id,) in db.query(models.Employee.id)
@@ -225,7 +222,6 @@ def company_role_usage(db: Session) -> list[dict]:
 
 
 def delete_company_role(*, role_id: int, db: Session, actor: models.User):
-    """Unused roles are deleted; roles that campaigns refer to are archived so their reports keep the name."""
     role = db.query(models.CompanyRole).filter(models.CompanyRole.id == role_id).with_for_update().first()
     if role is None:
         raise HTTPException(status_code=404, detail="Company role not found")

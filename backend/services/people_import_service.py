@@ -33,7 +33,6 @@ MAX_IMPORT_ROWS = 1000
 
 
 def open_import_workbook(upload: BinaryIO, filename: str | None, template: str):
-    """Check the upload's type and size, then open it read-only. The caller closes the workbook."""
     if not (filename or "").lower().endswith(".xlsx"):
         raise HTTPException(status_code=400, detail=f"Please upload the provided .xlsx {template} template.")
     data = upload.read(MAX_IMPORT_BYTES + 1)

@@ -1,5 +1,3 @@
-"""Campaign setup: participating groups, evaluation rules, the evaluation matrix, self-evaluations and issuing planned work."""
-
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 

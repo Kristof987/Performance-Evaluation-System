@@ -1,5 +1,3 @@
-"""Internal, authorized performance-analysis data contract (not an API response)."""
-
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -150,7 +148,6 @@ class AnalysisFinding(AnalysisModel):
 
 
 class AnalysisTheme(AnalysisModel):
-    """A recurring point in colleagues' written comments; never a quotation."""
     label: str = Field(min_length=1, max_length=120)
     tone: Literal["positive", "negative", "mixed"]
     fact_ids: list[str] = Field(min_length=1, max_length=30)
@@ -212,7 +209,6 @@ class TranslatedFinding(AnalysisModel):
 
 
 class TranslatedAnalysis(AnalysisModel):
-    """The prose of a verified analysis in another language, item for item."""
     overall_assessment: TranslatedFinding
     strengths: list[TranslatedFinding] = Field(max_length=5)
     development_areas: list[TranslatedFinding] = Field(max_length=5)

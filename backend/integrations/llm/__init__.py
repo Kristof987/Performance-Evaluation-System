@@ -1,4 +1,3 @@
-"""Language model providers behind one interface; see base.py for the design."""
 from importlib import import_module
 
 from integrations.llm.base import (

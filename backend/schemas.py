@@ -476,7 +476,6 @@ class CompletionStatusSummary(BaseModel):
 
 
 class CompletionStatusRow(BaseModel):
-    """One evaluator's progress. Deliberately has no evaluatee fields (requirement 7.4)."""
     model_config = {"extra": "forbid"}
 
     evaluator_id: int
@@ -566,7 +565,6 @@ class DashboardTrendPoint(BaseModel):
 
 
 class DashboardBenchmark(BaseModel):
-    """The whole campaign, shown to group leaders next to the groups they lead."""
     overall: DashboardScore
     sections: dict[int, DashboardScore]
 

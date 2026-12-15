@@ -1,5 +1,3 @@
-"""An employee's own evaluation work: assigned questionnaires, saving drafts, submitting and the home page."""
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 

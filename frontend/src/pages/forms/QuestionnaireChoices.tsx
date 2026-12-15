@@ -6,7 +6,6 @@ export function RatingChoices({ name, min, max, minLabel, maxLabel, labels, valu
   max: number;
   minLabel?: string;
   maxLabel?: string;
-  /** One label per value, lowest first. When every value is labelled the scale is shown as a list, in the same order as the editor. */
   labels?: string[];
   value?: number;
   readOnly?: boolean;

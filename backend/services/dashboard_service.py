@@ -1,5 +1,3 @@
-"""Figures for the HR home page."""
-
 from datetime import datetime, timezone
 
 from fastapi import HTTPException

@@ -1,4 +1,3 @@
-/** Same limit as the server; checked here so a too large file fails before it is uploaded. */
 const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 
 export function importFileProblem(file: File) {

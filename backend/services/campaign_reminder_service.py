@@ -1,5 +1,3 @@
-"""Campaign emails: a launch email when evaluations open, HR-scheduled reminders before the end, manual reminders."""
-
 import logging
 import math
 import os
@@ -27,7 +25,6 @@ def _now() -> datetime:
 
 
 def open_evaluation_breakdown(campaign_id: int, db: Session) -> dict[int, dict[str, int]]:
-    """Issued, not yet completed evaluations per evaluator, split into not started and in progress."""
     rows = (db.query(models.FilledForm)
             .filter(models.FilledForm.campaign_id == campaign_id, models.FilledForm.form_snapshot.isnot(None)).all())
     breakdown: dict[int, dict[str, int]] = {}
@@ -56,7 +53,6 @@ def _recipients(campaign_id: int, db: Session, employee_ids: set[int] | None = N
 
 
 def _deadline_text(end_date: datetime) -> str:
-    """Emails go out only for active campaigns, which always have a deadline."""
     local = end_date.astimezone(ZoneInfo(os.getenv("APP_TIMEZONE", "Europe/Budapest")))
     return f"{local.day} {local.strftime('%B %Y, %H:%M')}"
 
@@ -84,7 +80,6 @@ def _values(campaign: models.Campaign, employee: models.Employee, count: int, no
 def _deliver(db: Session, campaign: models.Campaign, employee: models.Employee, user: models.User, count: int, *,
              kind: str, dedupe_key: str, reminder_id: int | None = None, reminder_days: int | None = None,
              actor: models.User | None = None) -> str:
-    """Claim the dedupe key first, so a crash or a second worker never sends the same email twice."""
     claimed = db.execute(insert(models.EmailDelivery).values(
         campaign_id=campaign.id, employee_id=employee.id, kind=kind, reminder_id=reminder_id, reminder_days=reminder_days,
         dedupe_key=dedupe_key,
@@ -106,20 +101,17 @@ def _deliver(db: Session, campaign: models.Campaign, employee: models.Employee, 
 
 
 def workspace_reminder_defaults(db: Session) -> tuple[list[int], bool]:
-    """Saved deduplicated and newest-first; a missing settings row means no reminders and a launch email."""
     row = db.get(models.WorkspaceSettings, "default")
     return (row.default_reminder_days, row.default_launch_email) if row else ([], True)
 
 
 def effective_reminders(campaign: models.Campaign, db: Session) -> list[tuple[int, int | None]]:
-    """(days before the end, campaign reminder id); workspace defaults have no id."""
     if campaign.custom_reminders:
         return [(reminder.days_before_end, reminder.id) for reminder in campaign_reminders(campaign.id, db)]
     return [(days, None) for days in workspace_reminder_defaults(db)[0]]
 
 
 def due_reminder(campaign: models.Campaign, now: datetime, db: Session) -> tuple[int, int | None] | None:
-    """The latest reminder that is due; earlier ones it supersedes are never sent late in a burst."""
     end, start = campaign.end_date, campaign.start_date
     if now >= end:
         return None
@@ -136,7 +128,6 @@ def campaign_reminders(campaign_id: int, db: Session) -> list[models.CampaignRem
 
 
 def customize_reminders(campaign: models.Campaign, actor: models.User, db: Session) -> None:
-    """Copy the workspace defaults onto the campaign before its first own change."""
     if campaign.custom_reminders:
         return
     for days in workspace_reminder_defaults(db)[0]:
@@ -174,7 +165,6 @@ def send_due_emails(db: Session, now: datetime | None = None) -> int:
 
 
 def run_due() -> None:
-    """Worker entry point; without SMTP nothing is claimed, so enabling email later still sends what is due."""
     if not email_service.configured():
         return
     with SessionLocal() as db:
@@ -238,7 +228,6 @@ def email_overview(campaign: models.Campaign, db: Session) -> dict:
 
 
 def recipient_list(campaign: models.Campaign, db: Session) -> list[dict]:
-    """People with open evaluations, for choosing who gets a manual reminder."""
     breakdown = open_evaluation_breakdown(campaign.id, db)
     last_manual = dict(db.query(models.EmailDelivery.employee_id, func.max(models.EmailDelivery.sent_at)).filter(
         models.EmailDelivery.campaign_id == campaign.id, models.EmailDelivery.status == "sent",
@@ -295,7 +284,6 @@ def delete_campaign_reminder(*, campaign_id: int, days_before_end: int, db: Sess
 
 
 def reset_campaign_reminders(*, campaign_id: int, db: Session, actor: models.User):
-    """Drop the campaign's own reminders and follow the workspace defaults again."""
     campaign = campaign_for_emails(campaign_id, db, lock=True)
     require_email_schedule_editable(campaign)
     db.query(models.CampaignReminder).filter_by(campaign_id=campaign.id).delete()

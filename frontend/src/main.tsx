@@ -30,13 +30,11 @@ import FeedbackProvider from './components/feedback/FeedbackProvider'
 import ErrorBoundary from './components/feedback/ErrorBoundary'
 import LoadingState from './components/feedback/LoadingState'
 
-/** Group leaders have no campaign-wide overview; their reports start at the employee list. */
 function CampaignOverviewRoute() {
   // Group leaders get the same Overview, limited by the backend to the groups they lead.
   return <ProtectedPage rule={ACCESS.reports}><CampaignOverviewPage /></ProtectedPage>
 }
 
-/** Requires a signed-in user and, when a rule is given, every permission it lists (see app/access.ts). */
 function ProtectedPage({ rule, children }: { rule?: AccessRule; children: ReactNode }) {
   const { state } = useAppAuth()
   const location = useLocation()
@@ -63,19 +61,16 @@ function EmployeeHomeRoute() {
   return <ProtectedPage rule={ACCESS.evaluations}><EmployeeHome /></ProtectedPage>
 }
 
-/** IDs in the path (:id, :campaignId...) must be positive whole numbers; anything else is a broken link. */
 function ValidIds({ children }: { children: ReactNode }) {
   const params = useParams()
   const invalid = Object.entries(params).some(([key, value]) => /id$/i.test(key) && !/^[1-9]\d{0,15}$/.test(value ?? ''))
   return invalid ? <NotFound /> : children
 }
 
-/** A route's tab title plus its access check. Pages that know a more specific name refine the title. */
 function page(title: string[], element: ReactNode, rule?: AccessRule) {
   return <><PageTitle parts={title} /><ProtectedPage rule={rule}><ValidIds>{element}</ValidIds></ProtectedPage></>
 }
 
-/** A crash on one page shows a message there; navigating elsewhere starts with a fresh boundary. */
 function PageErrorBoundary({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const { state } = useAppAuth()

@@ -40,7 +40,6 @@ export function dashboardWork(evaluations: AssignedEvaluation[]) {
   return { actionable, completed, nextDeadline: deadlines[0] ?? null, upcoming, history };
 }
 
-/** Submitted evaluations per campaign, most recently submitted first. */
 export function historyByCampaign(history: AssignedEvaluation[]) {
   const campaigns = new Map<number, { id: number; name: string; closed: boolean; items: AssignedEvaluation[] }>();
   for (const item of history) {

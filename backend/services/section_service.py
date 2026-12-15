@@ -1,5 +1,3 @@
-"""Section names, uniqueness and archiving."""
-
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session

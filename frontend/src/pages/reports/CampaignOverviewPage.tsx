@@ -67,7 +67,6 @@ function OverviewContent({ selectedCampaignId, validCampaignId, getAccessToken, 
   </div>;
 }
 
-/** The cohort the Overview compares: assignment groups, or the evaluated employees' company roles at issuance. */
 type Dim = Noun & { key: 'groups' | 'roles' };
 const DIMS: Record<Dim['key'], Dim> = { groups: { ...GROUP_NOUN, key: 'groups' }, roles: { ...ROLE_NOUN, key: 'roles' } };
 const trendOverall = (point: DashboardTrendPoint, dim: Dim) => (dim.key === 'roles' ? point.roles : point.groups) ?? {};
@@ -278,7 +277,6 @@ function SectionView({ theme, data, dim, cohorts, sectionId, groups, colorOf, di
   </>;
 }
 
-/** For a group leader, the whole campaign as an extra reference row; nothing for HR, whose totals already are the campaign. */
 function companyRow(data: CampaignDashboard): HeatmapRow[] {
   if (!data.benchmark) return [];
   return [{ id: -1, name: 'Company', emphasis: true, cells: data.benchmark.sections }];

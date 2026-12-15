@@ -53,18 +53,15 @@ function mix(from: string, to: string, amount: number) {
   return `#${a.map((channel, index) => Math.round(channel + (b[index] - channel) * amount).toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** 1–5 score → low (≤2) · mid (3) · high (≥4.5). */
 export function scoreColor(theme: ChartTheme, score: number) {
   const clamped = Math.min(Math.max(score, 2), 4.5);
   return clamped <= 3 ? mix(theme.low, theme.mid, clamped - 2) : mix(theme.mid, theme.high, (clamped - 3) / 1.5);
 }
 
-/** Readable ink on a score-colored fill: dark text on the light cells of the dark theme, white otherwise. */
 export function scoreInk(theme: ChartTheme) {
   return theme.dark ? '#101522' : '#ffffff';
 }
 
-/** Group colors follow the group's position in the campaign, never its rank or the current selection. */
 export function seriesColor(theme: ChartTheme, index: number) {
   return theme.series[index % SERIES_COUNT];
 }

@@ -1,4 +1,3 @@
-"""Anthropic Claude through the Messages API, with structured output parsed into the schema."""
 import time
 
 import anthropic

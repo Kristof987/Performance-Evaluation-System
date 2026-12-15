@@ -20,7 +20,6 @@ export type CompletionStatusCampaign = {
   end_date: string | null;
 };
 
-/** One evaluator's progress. The API deliberately never says whom they evaluate. */
 export type CompletionStatusRow = {
   evaluator_id: number;
   evaluator_name: string;

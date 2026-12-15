@@ -27,7 +27,6 @@ type AnalyticsProps = {
   getAccessToken: AccessTokenGetter | undefined;
   employeeId: number;
   feedbackStatus?: 'review' | 'closed' | 'draft' | 'scheduled' | 'active' | 'paused';
-  /** Opens and scrolls to one section; a new request value repeats it for the same section. */
   focusSection?: { id: number; request: number } | null;
 };
 

@@ -34,7 +34,6 @@ async function authenticatedApiFetch(
   return response;
 }
 
-/** A failed API call; the message is the server's `detail` (or `detail.message`) when it sent one. */
 export class ApiRequestError extends Error {
   readonly status: number;
   readonly detail: string | null;

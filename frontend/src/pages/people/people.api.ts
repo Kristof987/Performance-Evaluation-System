@@ -165,7 +165,6 @@ export function fetchCompanyRoles(getAccessToken: AccessTokenGetter) {
   return apiRequest<CompanyRoleUsage[]>(getAccessToken, '/people/company-roles', { fallback: 'Company roles could not be loaded.' });
 }
 
-/** Deletes an unused role; a role that campaigns refer to is archived instead. */
 export function deleteCompanyRole(getAccessToken: AccessTokenGetter, roleId: number) {
   return apiRequest<CompanyRoleUsage[]>(getAccessToken, `/people/company-roles/${roleId}`,
     { method: 'DELETE', fallback: 'The company role could not be removed.' });

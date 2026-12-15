@@ -2,7 +2,6 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties
 import { createPortal } from 'react-dom';
 import type { Employee } from '../people.api';
 
-/** Places the option list under (or above) its field, kept on screen while the page scrolls. */
 function viewportPosition(anchor: HTMLElement): CSSProperties {
   const margin = 14, gap = 6, preferredMaxHeight = 240, minimumUsefulHeight = 120;
   const rect = anchor.getBoundingClientRect();
@@ -47,7 +46,6 @@ function useDropdown(optionSelector: string) {
   }, [isOpen]);
 
   const options = () => [...listRef.current?.querySelectorAll<HTMLElement>(optionSelector) ?? []];
-  /** Keys on the search field: Escape closes, ArrowDown opens and moves into the options. */
   function onFieldKeyDown(event: KeyboardEvent) {
     if (event.key === 'Escape') { event.stopPropagation(); setIsOpen(false); }
     else if (event.key === 'ArrowDown') {
@@ -56,7 +54,6 @@ function useDropdown(optionSelector: string) {
       window.requestAnimationFrame(() => options()[0]?.focus());
     }
   }
-  /** Keys inside the option list: Escape closes, the arrows move between options. */
   function onListKeyDown(event: KeyboardEvent) {
     if (event.key === 'Escape') { event.stopPropagation(); setIsOpen(false); return; }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
@@ -73,7 +70,6 @@ function useDropdown(optionSelector: string) {
   return { isOpen, setIsOpen, rootRef, anchorRef, onFieldKeyDown, renderList };
 }
 
-/** Searchable multi-select of named items; used for group membership and for group leaders. */
 export function GroupMultiSelect({ groups, selectedGroupIds, onChange, noun = 'groups' }: {
   groups: Array<{ id: number; name: string }>;
   selectedGroupIds: number[];
@@ -121,7 +117,6 @@ export function GroupMultiSelect({ groups, selectedGroupIds, onChange, noun = 'g
   );
 }
 
-/** Picks one employee by name or email; used to add a member to a group. */
 export function EmployeeCombobox({ employees, selectedEmployeeId, search, onSearchChange, onSelect }: {
   employees: Employee[];
   selectedEmployeeId: string;

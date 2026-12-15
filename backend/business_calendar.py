@@ -1,5 +1,3 @@
-"""Calendar date used for campaign business decisions, independent of server TZ."""
-
 import os
 from datetime import date, datetime, time, timezone
 from zoneinfo import ZoneInfo

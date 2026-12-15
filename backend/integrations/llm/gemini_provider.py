@@ -1,4 +1,3 @@
-"""Google Gemini through the google-genai SDK, with a JSON schema for the response."""
 import logging
 import time
 
@@ -18,7 +17,6 @@ _CONFIGURATION_CODES = frozenset({400, 401, 403, 404})
 
 
 def serving_schema(schema: object) -> object:
-    """The response schema without length and count limits, at every level."""
     if isinstance(schema, dict):
         return {key: serving_schema(value) for key, value in schema.items() if key not in _SIZE_LIMITS}
     if isinstance(schema, list):

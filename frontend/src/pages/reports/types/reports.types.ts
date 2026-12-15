@@ -169,7 +169,6 @@ export type DashboardTrendPoint = {
   roles: Record<string, number | null>;
   role_sections: Record<string, Record<string, number | null>>;
 };
-/** How evaluators in one company role rate their colleagues, for calibration. */
 export type CampaignDashboard = {
   campaign: ReportCampaignOption;
   previous_campaign: ReportCampaignOption | null;
@@ -177,9 +176,7 @@ export type CampaignDashboard = {
   overall: DashboardDeltaScore;
   sections: Array<DashboardDeltaScore & { id: number; name: string }>;
   groups: DashboardGroup[];
-  /** Group leaders only: the whole campaign as a reference next to the groups they lead. */
   benchmark?: { overall: { score: number | null; availability: ScoreAvailability }; sections: Record<string, { score: number | null; availability: ScoreAvailability }> } | null;
-  /** Evaluated employees' company roles, in the same shape as groups. */
   roles: DashboardGroup[];
   trend: DashboardTrendPoint[];
 };
@@ -200,7 +197,6 @@ export type SectionQuestions = {
   campaign: ReportCampaignOption;
   previous_campaign: ReportCampaignOption | null;
   section: { id: number; name: string };
-  /** Whether the compared cohorts in `groups` are groups or roles. */
   dimension?: 'groups' | 'roles';
   groups: Array<{ id: number; name: string }>;
   questions: SectionQuestion[];

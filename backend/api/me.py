@@ -1,5 +1,3 @@
-"""The signed-in user's own account: profile, profile photo, security and personal preferences."""
-
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from sqlalchemy.orm import Session
 

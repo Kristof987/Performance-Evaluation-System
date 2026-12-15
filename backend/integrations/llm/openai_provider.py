@@ -1,4 +1,3 @@
-"""OpenAI through the Responses API, with structured output parsed into the schema."""
 import re
 import time
 
@@ -12,7 +11,6 @@ _REASONING_MODEL = re.compile(r"^(?:o\d|gpt-5)", re.I)
 
 
 def sampling_options(model: str, temperature: float) -> dict[str, float]:
-    """A low temperature keeps repeated runs on the same facts close, where the model supports it."""
     return {} if _REASONING_MODEL.match(model.strip()) else {"temperature": temperature}
 
 

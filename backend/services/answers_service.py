@@ -66,7 +66,6 @@ def build_answers_index(campaign_id: int, actor: models.User, db: Session) -> di
 
 
 def _answer(question: dict, value: Any) -> dict[str, Any]:
-    """value is None when unanswered; saved answers were validated against this snapshot."""
     kind = question["type"]
     result: dict[str, Any] = {"question_id": question["id"], "text": question["text"].strip(), "type": kind,
                               "required": bool(question.get("required")), "rating": None, "rating_label": None,

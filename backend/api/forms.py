@@ -1,5 +1,3 @@
-"""Questionnaires and templates: CRUD, validation, archiving, Excel import and AI-generated drafts."""
-
 from fastapi import APIRouter, Depends, File, UploadFile
 from sqlalchemy.orm import Session
 
@@ -60,7 +58,6 @@ def get_form_templates(db: Session = Depends(get_db),
 @router.post("/forms/import", response_model=schemas.FormImportResponse, dependencies=[Depends(deny_demo_account)])
 def import_form_from_excel(file: UploadFile = File(...), db: Session = Depends(get_db),
                            actor: models.User = Depends(require_permission("forms.manage"))):
-    """Read a filled-in form template into a draft; the editor saves it as a form or a template."""
     return form_import_service.parse_form_workbook(file.file, file.filename, actor, db)
 
 
@@ -92,7 +89,6 @@ def update_form_template(template_id: int, template_update: schemas.FormUpdate, 
 @router.delete("/forms/{form_id}", response_model=schemas.FormDeleteResponse)
 def delete_form(form_id: int, db: Session = Depends(get_db),
                   _manager: models.User = Depends(require_permission("forms.manage"))):
-    """Unused forms are deleted. Forms that only finished campaigns refer to are archived, so their history stays."""
     return form_service.delete_form(form_id=form_id, db=db)
 
 

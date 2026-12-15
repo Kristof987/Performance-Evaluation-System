@@ -16,7 +16,6 @@ function memberScore(member: Member) {
   return member.score_availability === 'suppressed' ? 'Hidden' : '–';
 }
 
-/** One group in focus on the Overview: its figures, the group-level AI summary and its members. */
 export default function GroupPanel({ campaignId, group, campaignScore, campaignLabel = 'all groups', getAccessToken }: { campaignId: number; group: DashboardGroup; campaignScore: number | null; campaignLabel?: string; getAccessToken: AccessTokenGetter | undefined }) {
   const theme = useChartTheme();
   const { data: detail, error, reload } = useApiResource<GroupReportDetail>(getAccessToken ? (signal) =>

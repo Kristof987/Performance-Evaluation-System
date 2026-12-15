@@ -1,5 +1,3 @@
-"""Campaign business rules: configuration checks, scheduling validation and issued work."""
-
 from datetime import date, datetime, timezone
 
 from fastapi import HTTPException
@@ -20,12 +18,10 @@ from services import (
 
 
 def assignment_is_immutable(assignment):
-    """Issued: answering and submitting both need the issued snapshot, so it alone decides."""
     return assignment.form_snapshot is not None
 
 
 def validate_campaign_configuration(campaign: models.Campaign, db: Session) -> list[str]:
-    """Validate the complete saved schedule, without changing or issuing assignments."""
     errors = []
     group_ids = get_campaign_assigned_group_ids(campaign.id, db)
     if not group_ids:
@@ -130,7 +126,6 @@ def campaigns_referencing_form(form_id: int, db: Session) -> list[models.Campaig
 
 
 def forms_used_by_campaigns(db: Session, campaign_id: int | None = None) -> set[int]:
-    """Form ids referred to by campaign rules, self-evaluations or assignments (optionally of one campaign)."""
     used: set[int] = set()
     for model in (models.CampaignEvaluationRule, models.CampaignEmployeeSelfEvaluation, models.FilledForm):
         query = db.query(model.form_id).filter(model.form_id.isnot(None))
@@ -141,7 +136,6 @@ def forms_used_by_campaigns(db: Session, campaign_id: int | None = None) -> set[
 
 
 def get_campaign_form_ids(campaign_id: int, db: Session):
-    """Forms of the campaign's role rules and assignments (self-evaluation settings alone do not count)."""
     form_ids = {form_id for model in (models.CampaignEvaluationRule, models.FilledForm)
                 for (form_id,) in db.query(model.form_id).filter(model.campaign_id == campaign_id).distinct()}
     return sorted(form_ids - {None})
@@ -193,7 +187,6 @@ def get_campaign_participants(campaign_id: int, db: Session):
 
 
 def form_counts(campaign_id: int, db: Session) -> tuple[int, int]:
-    """(issued, submitted) questionnaires of a campaign."""
     issued, submitted = db.query(func.count(models.FilledForm.id), func.count(models.FilledForm.finish_date)).filter(
         models.FilledForm.campaign_id == campaign_id, issued_snapshot_filter()).one()
     return issued, submitted
@@ -292,13 +285,11 @@ def issue_activation_snapshots(campaign: models.Campaign, db: Session, *, actor_
 
 
 def snapshot_assignment_roles(assignment: models.FilledForm, db: Session) -> None:
-    """Freeze both company roles when an assignment is issued."""
     assignment.evaluator_company_role_id = db.get(models.Employee, assignment.evaluator_id).company_role_id
     assignment.evaluatee_company_role_id = db.get(models.Employee, assignment.evaluatee_id).company_role_id
 
 
 def get_campaign_completion_status(*, campaign_id: int, search: str | None = None, status: str | None = None, overdue_only: bool = False, sort: str = "outstanding", order: str = "desc", page: int = 1, page_size: int = 25, db: Session):
-    """Progress per evaluator. Who evaluates whom is never part of this view (requirement 7.4)."""
     campaign = db.query(models.Campaign).filter(models.Campaign.id == campaign_id).first()
     if campaign is None:
         raise HTTPException(status_code=404, detail="Campaign not found")
@@ -464,7 +455,6 @@ def get_campaign_deletion_eligibility(*, campaign_id: int, db: Session):
 
 
 def _lifecycle_change(db: Session, change) -> dict:
-    """Commit a lifecycle change; its errors become 404 (unknown campaign) or 409."""
     try:
         campaign = change()
         db.commit()

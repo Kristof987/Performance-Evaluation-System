@@ -46,7 +46,6 @@ def led_group_ids(actor: models.User, db: Session) -> frozenset[int]:
 
 
 def enter_report_scope(actor: models.User, db: Session) -> frozenset[int] | None:
-    """Return None for workspace-wide report access, or the groups a team lead may see."""
     if permissions.has_permission(actor, db, "reports.read"):
         _team_groups.set(None)
         return None
@@ -58,7 +57,6 @@ def enter_report_scope(actor: models.User, db: Session) -> frozenset[int] | None
 
 
 def team_employee_ids(campaign_id: int, groups: frozenset[int], actor: models.User, db: Session) -> set[int]:
-    """Employees evaluated in, or campaign members of, the given groups; never the lead themself."""
     evaluatees = {evaluatee_id for (evaluatee_id,) in db.query(models.FilledForm.evaluatee_id)
                   .filter(models.FilledForm.campaign_id == campaign_id)
                   .filter(models.FilledForm.company_group_id.in_(groups)).distinct().all()} if groups else set()
@@ -73,7 +71,6 @@ def team_employee_ids(campaign_id: int, groups: frozenset[int], actor: models.Us
 
 
 def require_team_campaign(campaign_id: int, actor: models.User, db: Session) -> frozenset[int] | None:
-    """Campaign-level views: a group leader only for campaigns that include a group they lead."""
     groups = enter_report_scope(actor, db)
     if groups is not None and not groups & {group.id for group in assigned_campaign_groups(campaign_id, db)}:
         raise HTTPException(status_code=404, detail="Campaign report not found")
@@ -121,7 +118,6 @@ def aggregate_reporting_access(campaign_id: int, actor: models.User, db: Session
 
 
 def _open_report(campaign_id: int, actor: models.User, db: Session) -> tuple[models.Campaign, list[Any], bool]:
-    """Check report access once: the campaign, its assignment rows and whether thresholds are bypassed."""
     campaign = require_reports_access(campaign_id, actor, db)
     return campaign, campaign_report_rows(campaign_id, db), permissions.has_permission(actor, db, "campaigns.manage")
 
@@ -154,7 +150,6 @@ def list_report_campaigns(actor: models.User, db: Session) -> list[dict[str, Any
 
 
 def campaign_report_rows(campaign_id: int, db: Session) -> list[Any]:
-    """One (FilledForm, Form) row per assignment of the campaign."""
     return (
         db.query(models.FilledForm, models.Form)
         .join(models.Form, models.Form.id == models.FilledForm.form_id)
@@ -267,7 +262,6 @@ def membership_maps(db: Session) -> tuple[dict[int, set[int]], dict[int, set[int
 
 
 def users_by_id(db: Session) -> dict[int, Any]:
-    """Every employee with their (mandatory) company role."""
     rows = (
         db.query(models.Employee, models.CompanyRole)
         .join(models.CompanyRole, models.CompanyRole.id == models.Employee.company_role_id)
@@ -277,7 +271,6 @@ def users_by_id(db: Session) -> dict[int, Any]:
 
 
 def assignment_role_id(filled_form: models.FilledForm, role_map: dict[int, int], *, evaluator: bool = False) -> int | None:
-    """The company role frozen at issuance, or the current role for still-planned assignments."""
     snapshot = filled_form.evaluator_company_role_id if evaluator else filled_form.evaluatee_company_role_id
     if snapshot is not None:
         return snapshot
@@ -329,7 +322,6 @@ def _section_score_rows(aggregate, scored, names: dict[int, str]):
 
 
 def build_campaign_report_overview(campaign_id: int, actor: models.User, db: Session) -> dict[str, Any]:
-    """The campaign-wide figures the campaign AI analysis is built from."""
     from services import section_scoring_service
 
     campaign, rows, aggregate_access = _open_report(campaign_id, actor, db)
@@ -429,7 +421,6 @@ def self_evaluation_status(rows: list[Any], employee_id: int) -> dict[str, Any]:
 
 
 def campaign_participant_ids(campaign_id: int, rows: list[Any], db: Session) -> set[int]:
-    """Assigned evaluatees plus every member of the campaign's groups."""
     members_by_group, _ = membership_maps(db)
     participant_ids = {row[0].evaluatee_id for row in rows}
     for group in assigned_campaign_groups(campaign_id, db):

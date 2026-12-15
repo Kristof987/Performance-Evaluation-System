@@ -1,5 +1,3 @@
-"""Campaigns: list, details, create, edit, delete, archive, lifecycle actions and completion status."""
-
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -24,7 +22,6 @@ def get_campaign_completion_status(
     db: Session = Depends(get_db),
     actor: models.User = Depends(require_permission("campaigns.read")),
 ):
-    """Progress per evaluator. Who evaluates whom is never part of this view (requirement 7.4)."""
     return campaign_service.get_campaign_completion_status(campaign_id=campaign_id, search=search, status=status, overdue_only=overdue_only, sort=sort, order=order, page=page, page_size=page_size, db=db)
 
 

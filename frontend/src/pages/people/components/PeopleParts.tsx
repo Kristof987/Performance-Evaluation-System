@@ -2,8 +2,14 @@ import { useRef, type ReactNode } from 'react';
 import InlineMessage from '../../../components/feedback/InlineMessage';
 import { useDialog } from '../../../components/useDialog';
 import { importFileProblem } from '../import-file';
+import { SIGN_IN_BADGES } from '../people-utils';
+import type { Employee } from '../people.api';
 
 export type PeopleTab = 'employees' | 'groups';
+
+export function SignInBadge({ employee }: { employee: Employee }) {
+  return <span className={`badge ${SIGN_IN_BADGES[employee.signIn]} people-status`}>{employee.signIn}</span>;
+}
 export type PeopleMetric = { label: string; value: ReactNode; context: ReactNode };
 
 export function PeopleHeader({ activeTab, onAddEmployee, onAddGroup, canAddEmployee, canAddGroup, onManageRoles }: {
@@ -53,7 +59,6 @@ export function PeopleMetrics({ metrics, label }: { metrics: PeopleMetric[]; lab
   );
 }
 
-/** Side panel with an employee's or a group's details. */
 export function DetailDrawer({ isOpen, title, titleId, onClose, children }: {
   isOpen: boolean;
   title: string;
@@ -81,7 +86,6 @@ export function FieldError({ message }: { message?: string }) {
   return message ? <span className="people-field-error">{message}</span> : null;
 }
 
-/** Excel upload step of the add-employee and add-group dialogs. */
 export function ImportPanel({ title, description, file, message, errors, templateUrl, templateName, uploadLabel, uploadingLabel, isUploading, onFileChange, onUpload }: {
   title: string;
   description: string;

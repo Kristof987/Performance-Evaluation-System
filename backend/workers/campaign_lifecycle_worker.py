@@ -1,5 +1,3 @@
-"""Dedicated, transaction-scoped campaign lifecycle worker."""
-
 import logging
 from datetime import datetime, timedelta, timezone
 from threading import Event
@@ -17,7 +15,6 @@ POLL_SECONDS = 15
 
 
 def run_due_transitions(validate_configuration, issue_snapshots, *, limit=100):
-    """Catch up overdue campaigns; SKIP LOCKED prevents replicas doing the same work."""
     for _ in range(limit):
         now = datetime.now(timezone.utc)
         with SessionLocal() as db:

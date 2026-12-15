@@ -16,7 +16,6 @@ export type FormQuestion = {
   scale_max?: number;
   min_label?: string;
   max_label?: string;
-  /** One label per value, lowest first; when present every value is labelled, not just the endpoints. */
   scale_labels?: string[];
   options?: ChoiceOption[];
   [key: string]: unknown;
@@ -31,9 +30,7 @@ export type ReviewForm = {
   name: string;
   description: string;
   questions: FormBlock[];
-  /** Forms only: set when a form that past campaigns use was "deleted". */
   archivedAt: string | null;
-  /** Forms only: a campaign refers to it, so deleting it archives it instead. */
   usedInCampaigns: boolean;
 };
 
@@ -164,7 +161,6 @@ export const createFormFromTemplate = (getAccessToken: AccessTokenGetter, name: 
 export const updateForm = (getAccessToken: AccessTokenGetter, id: number, form: ReviewFormValues) =>
   saveForm(getAccessToken, `/forms/${id}`, 'PUT', form, 'Form could not be updated.');
 
-/** Unused forms are deleted; forms that finished campaigns use are archived. */
 export function deleteForm(getAccessToken: AccessTokenGetter, id: number): Promise<{ deleted: boolean; archived: boolean }> {
   return apiRequest(getAccessToken, `/forms/${id}`, { method: 'DELETE', fallback: 'Form could not be deleted.' });
 }
@@ -182,7 +178,6 @@ export type ExcelFormDraft = {
   >;
 };
 
-/** Reads a filled-in form template; nothing is saved until the draft is saved in the editor. */
 export function importFormFromExcel(getAccessToken: AccessTokenGetter, file: File): Promise<{ errors: string[]; form: ExcelFormDraft | null }> {
   const body = new FormData();
   body.append('file', file);

@@ -1,5 +1,3 @@
-"""Workspace-wide settings: privacy thresholds, AI features, permission grants and the audit log."""
-
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
@@ -58,7 +56,6 @@ def get_settings(db: Session) -> schemas.WorkspaceSettingsResponse:
 
 
 def privacy_thresholds(db: Session) -> tuple[int, int]:
-    """Return (minimum peer reviewers, minimum evaluated employees) for suppression."""
     settings = get_settings(db)
     return settings.min_individual_peer_reviewers, settings.min_aggregate_evaluatees
 
@@ -156,7 +153,6 @@ def delete_system_role(actor: models.User, role_id: int, db: Session) -> schemas
 
 
 def change_user_system_role(actor: models.User, user: models.User, role_id: int, db: Session) -> models.SystemRole:
-    """Admins hand out roles; nobody can grant more than they hold or lock out permission management."""
     role = db.get(models.SystemRole, role_id)
     if role is None:
         raise HTTPException(status_code=400, detail="Unknown system role")
@@ -253,7 +249,6 @@ def update_permission_matrix(actor: models.User, update: schemas.PermissionMatri
 
 def audit_log(db: Session, *, category: str | None, campaign_id: int | None,
               limit: int, offset: int) -> schemas.AuditLogResponse:
-    """Merge every audit source, newest first. Each source is capped at offset+limit rows."""
     window = offset + limit + 1
     campaign_names = {}
     entries: list[schemas.AuditLogEntry] = []

@@ -38,7 +38,6 @@ function parts(date: Date, timeZone: string) {
   return { year: part('year'), month: part('month'), day: part('day'), hour: part('hour'), minute: part('minute') };
 }
 
-/** The calendar day ("YYYY-MM-DD") a value falls on in the business time zone. */
 function calendarDay(value: string | Date, settings: DateSettings = defaultDateSettings): string | null {
   if (typeof value === 'string' && DAY_ONLY.test(value)) return value;
   const date = value instanceof Date ? value : new Date(value);
@@ -47,12 +46,10 @@ function calendarDay(value: string | Date, settings: DateSettings = defaultDateS
   return `${year}-${month}-${day}`;
 }
 
-/** Today in the business time zone. */
 function businessToday(settings: DateSettings = defaultDateSettings): string {
   return calendarDay(new Date(), settings) ?? new Date().toISOString().slice(0, 10);
 }
 
-/** A calendar day: "18 Nov 2026", or "2026-11-18" with the ISO preference. Timestamps become their business day. */
 function formatDay(value: string | null | undefined, settings: DateSettings = defaultDateSettings,
   { year = true, weekday = false, month = 'short' }: DayOptions = {}, empty = '—'): string {
   if (!value) return empty;
@@ -66,7 +63,6 @@ function formatDay(value: string | null | undefined, settings: DateSettings = de
   }).format(new Date(Date.UTC(y, m - 1, d, 12)));
 }
 
-/** A moment: "18 Nov 2026, 21:05" in the business time zone, or "2026-11-18 21:05" with the ISO preference. */
 export function formatDateTime(value: string | null | undefined, settings: DateSettings = defaultDateSettings, empty = '—'): string {
   if (!value) return empty;
   const date = new Date(value);
@@ -80,7 +76,6 @@ export function formatDateTime(value: string | null | undefined, settings: DateS
   }).format(date);
 }
 
-/** The current user's date settings: business time zone plus their format and language preferences. */
 function useDateSettings(): DateSettings {
   const { state } = useAppAuth();
   const { preferences } = usePreferences();
@@ -90,7 +85,6 @@ function useDateSettings(): DateSettings {
   }), [timeZone, preferences.date_format, preferences.language]);
 }
 
-/** Formatting functions bound to the current user's settings. */
 export function useDates() {
   const settings = useDateSettings();
   return useMemo(() => ({
@@ -101,12 +95,10 @@ export function useDates() {
   }), [settings]);
 }
 
-/** Short place name of the business time zone for labels: "Europe/Budapest" → "Budapest". */
 export function zoneLabel(settings: DateSettings): string {
   return (settings.timeZone.split('/').pop() ?? settings.timeZone).replace(/_/g, ' ');
 }
 
-/** Month abbreviation of a calendar day ("NOV", or "11" with the ISO preference), for date badges. */
 export function monthLabel(day: string, settings: DateSettings = defaultDateSettings): string {
   const value = calendarDay(day, settings);
   if (!value) return '';

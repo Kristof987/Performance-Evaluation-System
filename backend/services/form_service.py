@@ -1,5 +1,3 @@
-"""Questionnaire validation: question definitions, choice options, scale labels and issuance readiness."""
-
 from copy import deepcopy
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -132,7 +130,6 @@ def _validate_structured_question(question: dict, seen_ids: set, db: Session | N
 
 
 def selectable_forms(campaign_id: int, db: Session) -> list[models.Form]:
-    """Forms a campaign can pick from: active ones, plus any archived one it already uses (so its name still shows)."""
     used = campaign_service.forms_used_by_campaigns(db, campaign_id)
     return (db.query(models.Form)
             .filter(or_(models.Form.archived_at.is_(None), models.Form.id.in_(used)))
@@ -161,7 +158,6 @@ def form_section_ids(questions: list[dict] | None) -> set[int]:
 
 
 def reject_newly_archived_sections(questions: list[dict], previous_questions: list[dict] | None, db: Session) -> None:
-    """Archived Sections cannot be added to questionnaires; ones already in a questionnaire may stay."""
     added = form_section_ids(questions) - form_section_ids(previous_questions)
     if not added:
         return
@@ -257,7 +253,6 @@ def update_form_template(*, template_id: int, template_update: schemas.FormUpdat
 
 
 def delete_form(*, form_id: int, db: Session):
-    """Unused forms are deleted. Forms that only finished campaigns refer to are archived, so their history stays."""
     form = db.query(models.Form).filter(models.Form.id == form_id).first()
     if form is None:
         raise HTTPException(status_code=404, detail="Form not found")

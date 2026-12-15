@@ -1,5 +1,3 @@
-"""Campaign reports: overview, sections, questions, groups, roles, employees and answers."""
-
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query

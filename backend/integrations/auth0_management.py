@@ -1,5 +1,3 @@
-"""Auth0 password reset and employee sign-in invitations; provider responses and credentials stay server-side."""
-
 import os
 import re
 import secrets
@@ -56,7 +54,6 @@ def send_password_reset(user_id: int, subject: str | None, email: str, db: Sessi
 
 
 def _change_password_email(email: str) -> None:
-    """Auth0 sends its own e-mail with a link to set a new password."""
     provider_request("POST", f"{domain_url()}/dbconnections/change_password", json={
         "client_id": os.environ["AUTH0_CLIENT_ID"], "email": email,
         "connection": os.environ["AUTH0_DB_CONNECTION"],
@@ -80,7 +77,6 @@ def _generated_password() -> str:
 
 
 def create_login(email: str) -> str:
-    """Create the Auth0 database user and return its subject (auth0|...)."""
     for attempt in range(2):
         try:
             with httpx.Client(timeout=5.0, follow_redirects=False) as client:

@@ -28,7 +28,6 @@ from services.ai_analysis_models import (
 
 
 def _issued_questions(snapshot: object) -> list[tuple[dict, int | None, str | None]]:
-    """Accept only schema-v2 section and question blocks."""
     if not isinstance(snapshot, dict) or snapshot.get("schema_version") != 2 or not isinstance(snapshot.get("questions"), list):
         raise ValueError("unsupported_snapshot_schema")
     issued = []
@@ -125,7 +124,6 @@ def _section_stat(result: section_scoring_service.ScoreResult, evidence_ids: set
 
 def build_employee_analysis_context(db: Session, campaign_id: int, employee_id: int, *,
                                     actor: models.User) -> EmployeeAnalysisContext:
-    """Require an authenticated Reports actor; do not serialize this internal object to employee routes."""
     campaign = reporting_service.require_reports_access(campaign_id, actor, db)
     assert campaign is not None
     if db.query(models.Employee.id).filter(models.Employee.id == employee_id).first() is None:
@@ -247,7 +245,6 @@ def build_employee_analysis_context(db: Session, campaign_id: int, employee_id: 
     sections = []
     comparisons = []
     def latest_refs(section_id: int, category: str) -> set[str]:
-        """The evidence behind a Section score: each evaluator's latest submission only."""
         forms = {value[1] for (section, kind, _), value in latest_section_form.items()
                  if section == section_id and kind == category}
         return {ref for ref in section_refs[(section_id, category)] if references[ref].filled_form_id in forms}

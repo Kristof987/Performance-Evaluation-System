@@ -74,7 +74,6 @@ function EvidenceDetail({ group, employeeScope }: { group: EvidenceGroup; employ
 
 type Chip = { label: string; tone: 'good' | 'watch' | 'neutral' };
 
-/** What a finding rests on, in numbers taken from the reports, not from the AI text. */
 function findingChips(finding: AnalysisFinding, evidence: Record<string, AnalysisEvidence>, kind: 'strength' | 'development' | 'overall', authors: number | null | undefined): Chip[] {
   const sections = new Map<string, { peer?: number; self?: number }>();
   for (const id of finding.supporting_evidence_ids) {
@@ -144,7 +143,6 @@ function FindingColumn({ kind, findings, evidence, authors, employeeScope, edit,
   </section>;
 }
 
-/** Recurring points in colleagues' comments, with how many colleagues raise them; never quotations. */
 function ThemeList({ themes, authors, edit, onChange }: { themes: AnalysisTheme[]; authors: number | null | undefined; edit: boolean; onChange: (next: AnalysisTheme[]) => void }) {
   if (themes.length === 0) return null;
   return <section className="reports-ai-themes">

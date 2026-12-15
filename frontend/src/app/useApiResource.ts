@@ -35,14 +35,10 @@ export function useApiResource<T>(load: ((signal: AbortSignal) => Promise<T>) | 
   const current = state.key === key;
   return {
     data: current || (keepPrevious && !state.error) ? state.data : null,
-    /** True until the load for the current deps has finished (also when previous data is kept). */
     loading: enabled && !current,
     error: current ? state.error : '',
-    /** What the failed load threw, for callers that treat some failures (such as 403) differently. */
     failure: current ? state.failure : null,
-    /** Loads again; after a failure this reads as loading, otherwise the current data stays until the new data arrives. */
     reload: () => { setState((value) => value.error ? { key: '', data: null, error: '', failure: null } : value); setAttempt((value) => value + 1); },
-    /** Replaces the loaded data, e.g. with what a save returned. */
     setData: (data: T) => setState({ key, data, error: '', failure: null }),
   };
 }

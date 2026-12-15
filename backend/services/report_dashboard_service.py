@@ -55,7 +55,6 @@ def _team_scores(scored: list[Any], campaign_id: int, team: frozenset[int]) -> s
 
 def _summarize(campaign: models.Campaign, roles: dict[int, int], aggregate_access: bool, db: Session,
                team: frozenset[int] | None = None) -> dict[str, Any]:
-    """One campaign's figures; for a group leader (team) the totals cover only the groups they lead."""
     rows = reporting_service.campaign_report_rows(campaign.id, db)
     totals: Counter = Counter()
     completed: Counter = Counter()
@@ -92,7 +91,6 @@ def _summarize(campaign: models.Campaign, roles: dict[int, int], aggregate_acces
 
 
 def _history(campaign: models.Campaign, db: Session, team: frozenset[int] | None) -> list[models.Campaign]:
-    """Reportable campaigns that started before this one, oldest first; for a group leader only those with a led group."""
     earlier = (db.query(models.Campaign)
                .filter(models.Campaign.status.in_(reporting_service.REPORTABLE_CAMPAIGN_STATUSES))
                .filter((models.Campaign.start_date < campaign.start_date)
@@ -271,7 +269,6 @@ def build_section_questions(campaign_id: int, section_id: int, group_ids: list[i
 
 def previous_employee_scores(campaign: models.Campaign, actor: models.User, db: Session,
                              employee_ids: set[int]) -> tuple[models.Campaign | None, dict[int, Any]]:
-    """Employee scores from the previous reportable campaign, limited to what the actor may see there."""
     team_groups = reporting_service._team_groups.get()
     history = _history(campaign, db, team_groups)
     if not history:

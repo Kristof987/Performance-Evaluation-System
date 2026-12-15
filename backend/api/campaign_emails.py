@@ -1,5 +1,3 @@
-"""Campaign e-mails: launch e-mail, reminder schedule, recipients and sending reminders now."""
-
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
@@ -32,7 +30,6 @@ def delete_campaign_reminder(campaign_id: int, days_before_end: int, db: Session
 @router.post("/campaigns/{campaign_id}/emails/reminders/reset", response_model=schemas.CampaignEmailOverview)
 def reset_campaign_reminders(campaign_id: int, db: Session = Depends(get_db),
                              actor: models.User = Depends(require_permission("campaigns.manage"))):
-    """Drop the campaign's own reminders and follow the workspace defaults again."""
     return campaign_reminder_service.reset_campaign_reminders(campaign_id=campaign_id, db=db, actor=actor)
 
 

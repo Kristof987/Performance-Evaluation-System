@@ -23,7 +23,6 @@ export function hasAccess(permissions: readonly string[], rule: AccessRule) {
   return rule.anyOf ? rule.permissions.some(granted) : rule.permissions.every(granted);
 }
 
-/** True for group leaders who see only their teams' reports. */
 export function hasTeamReportsOnly(permissions: readonly string[]) {
   return !permissions.includes('reports.read') && permissions.includes('reports.read_team');
 }

@@ -8,7 +8,6 @@ import { importFormFromExcel, type ExcelFormDraft } from './forms.api';
 import { errorMessage } from '../../app/errors';
 
 const templateUrl = new URL('../../resources/upload_form_empty_template.xlsx', import.meta.url).href;
-/** Same limit as the server; checked here so a too large file fails before it is uploaded. */
 const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 
 export default function ExcelFormImportModal({ kind, getAccessToken, onImport, onClose }: {

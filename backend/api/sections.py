@@ -1,5 +1,3 @@
-"""Sections: named groups of questions that are reused across questionnaires and scored together."""
-
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 

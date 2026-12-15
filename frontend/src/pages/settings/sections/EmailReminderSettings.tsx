@@ -12,7 +12,6 @@ import { errorMessage } from '../../../app/errors';
 
 type Draft = { days: number[]; launch: boolean };
 
-/** Workspace defaults every campaign follows until HR sets reminders for that campaign. */
 export default function EmailReminderSettings() {
   const toast = useToast();
   const { getAccessToken } = useAppAuth();

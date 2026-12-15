@@ -1,5 +1,3 @@
-"""Who evaluates whom: groups, role-pair rules, the evaluation matrix and self-evaluations of a campaign."""
-
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
@@ -266,7 +264,6 @@ def _employee_roles(employee_ids: set[int], db: Session) -> dict[int, int]:
 
 
 def issued_role_pair_keys(campaign_id: int, db: Session):
-    """Role rules used by issued peer evaluations, by the roles frozen at issuance."""
     return {(group_id, evaluator_role, evaluatee_role) for group_id, evaluator_role, evaluatee_role in db.query(
         models.FilledForm.company_group_id, models.FilledForm.evaluator_company_role_id, models.FilledForm.evaluatee_company_role_id,
     ).filter(

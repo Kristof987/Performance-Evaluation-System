@@ -99,8 +99,6 @@ _EMPLOYMENT_DECISION = re.compile(
 
 
 class AnalysisGenerationError(Exception):
-    """A controlled error code; the generation job stores it and the UI explains it."""
-
     def __init__(self, code: str, *, category: str | None = None,
                  diagnostic: dict[str, Any] | None = None):
         self.code = code
@@ -111,7 +109,6 @@ class AnalysisGenerationError(Exception):
 
 def _rejection(code: str, rule: str, section: str | None = None, index: int | None = None,
                validator: str = "_verify_finding") -> AnalysisGenerationError:
-    """A validation failure that names the rule and, when known, where in the analysis it happened."""
     diagnostic = {"validator": validator, "rule": rule}
     if section is not None:
         diagnostic.update(section=section, finding_index=index)
@@ -130,7 +127,6 @@ def _written(context: EmployeeAnalysisContext) -> dict[str, str]:
 
 
 def _peer_comments(context: EmployeeAnalysisContext) -> dict[str, tuple[str, str]]:
-    """Evidence ID -> (comment text, opaque author key) for colleagues' released comments."""
     return {item.reference.evidence_id: (item.response_text, item.author_key or item.reference.evidence_id)
             for item in context.qualitative_evidence if item.reference.category == "peer"}
 
@@ -140,7 +136,6 @@ def _words(text: str) -> list[str]:
 
 
 def quotes_comment(prose: str, comments) -> bool:
-    """True when the prose repeats QUOTE_WORDS or more consecutive words of any comment."""
     words = _words(prose)
     spans = {tuple(words[index:index + QUOTE_WORDS]) for index in range(len(words) - QUOTE_WORDS + 1)}
     if not spans:
@@ -427,7 +422,6 @@ _LLM_ERRORS = {
 
 
 def _settings(model: str | None = None) -> llm.LLMSettings:
-    """The active provider's settings; the workspace may choose the model within that provider."""
     try:
         return llm.settings(model or _model_override.get())
     except llm.LLMError as error:
@@ -436,7 +430,6 @@ def _settings(model: str | None = None) -> llm.LLMSettings:
 
 def _call_model(llm_settings: llm.LLMSettings, instructions: list[str], user: str, schema, *,
                 temperature: float, retries: int, trace: ai_trace.GenerationTrace | None = None):
-    """One structured call through the active provider; the trace records what produced it."""
     try:
         provider = llm.provider_for(llm_settings)
         result = provider.generate_structured(instructions=instructions, user=user, schema=schema,
@@ -456,7 +449,6 @@ def _released(statistics: QuantitativeStatistics) -> bool:
 
 
 def _register_average(registry: dict[str, _Statistic], prefix: str, statistics: QuantitativeStatistics) -> None:
-    """Facts cite released averages only; the model itself never sees a number."""
     if not _released(statistics) or statistics.average_normalized is None:
         return
     scope, category = prefix.split(":", 1)[0], prefix.rsplit(":", 1)[-1]
@@ -501,7 +493,6 @@ def _released_statistics(context: EmployeeAnalysisContext) -> tuple[dict[str, st
 
 
 def _aggregate_statistics(context: AggregateAnalysisContext) -> tuple[dict[str, str], dict[str, _Statistic]]:
-    """Validate only released aggregate report metrics, never individual form data."""
     categories = {item.evidence_id: item.category for item in context.evidence}
     if len(categories) != len(context.evidence):
         raise AnalysisGenerationError("invalid_analysis_context")
@@ -523,7 +514,6 @@ def _aggregate_statistics(context: AggregateAnalysisContext) -> tuple[dict[str, 
 
 def _verify_finding(finding: AnalysisFinding, categories: dict[str, str], statistics: dict[str, _Statistic],
                     registry: dict[str, _AuthorizedFact], *, check_prose: bool = True) -> AnalysisFinding:
-    """Cited facts must still exist with the same values; the wording rules apply to model output only."""
     cited = set(finding.supporting_evidence_ids)
     if not cited or not cited <= categories.keys():
         raise AnalysisGenerationError("invalid_analysis_evidence", category="unknown_evidence_id")
@@ -630,7 +620,6 @@ def _verify_with_comparisons(analysis: EmployeeAIAnalysis, categories: dict[str,
 
 def _resolve_generated_analysis(analysis: GeneratedAnalysis, registry: dict[str, _AuthorizedFact],
                                 verify: Callable[[EmployeeAIAnalysis], EmployeeAIAnalysis]) -> EmployeeAIAnalysis:
-    """Resolve only selected, authorized F-handles; the model never supplies citations."""
     def resolve(finding, section: str, index: int) -> AnalysisFinding:
         if any(handle not in registry for handle in finding.fact_ids):
             raise _rejection("invalid_analysis_evidence", "unknown_fact_handle", section, index, "_resolve_generated_analysis")
@@ -712,7 +701,6 @@ def _generate_with_facts(registry: dict[str, _AuthorizedFact], scope: str,
                          verify: Callable[[EmployeeAIAnalysis], EmployeeAIAnalysis], *,
                          job_id: int | None = None,
                          instructions: str = _INSTRUCTIONS) -> tuple[EmployeeAIAnalysis, ai_trace.GenerationTrace]:
-    """Returns the verified analysis and what produced it (model, prompt version, parameters, tokens)."""
     if not registry:
         raise AnalysisGenerationError("insufficient_analysis_data")
     payload = _fact_prompt(registry, scope)
@@ -755,7 +743,6 @@ def _translation_payload(analysis: EmployeeAIAnalysis) -> dict[str, Any]:
 
 def _apply_translation(analysis: EmployeeAIAnalysis, translated: TranslatedAnalysis, language: str,
                        comments: list[str]) -> EmployeeAIAnalysis:
-    """Accept a translation only if it matches item for item and adds no numbers or quotations."""
     if (len(translated.strengths), len(translated.development_areas), len(translated.themes)) != (
             len(analysis.strengths), len(analysis.development_areas), len(analysis.themes)):
         raise AnalysisGenerationError("invalid_analysis_output", category="translation_mismatch")
@@ -800,7 +787,6 @@ def translate_analysis(analysis: EmployeeAIAnalysis, language: str, *, comments:
 
 def generate_employee_ai_analysis_from_context(context: EmployeeAnalysisContext, *, job_id: int | None = None,
                                                language: str = "en") -> tuple[EmployeeAIAnalysis, ai_trace.GenerationTrace]:
-    """Use only a previously authorized Phase 1 context; caller releases its DB transaction first."""
     categories, statistics = _released_statistics(context)
     analysis, trace = _generate_with_facts(_employee_registry(context, categories, statistics), "employee",
                                            lambda analysis: _verify_analysis(analysis, categories, context, statistics),
@@ -819,7 +805,6 @@ OTHERS_WITHHELD_NOTE = ("Evaluations from others are withheld in this review bec
 
 
 def _with_data_limitations(analysis: EmployeeAIAnalysis, context: EmployeeAnalysisContext) -> EmployeeAIAnalysis:
-    """State it in the overall finding when nobody else's evaluation could be released to the model."""
     withheld = any(warning.code == "insufficient_peer_reviewers" for warning in context.warnings)
     released_from_others = any(reference.category == "peer" for reference in context.evidence_references)
     if not withheld or released_from_others:
@@ -836,7 +821,6 @@ def _with_data_limitations(analysis: EmployeeAIAnalysis, context: EmployeeAnalys
 
 def validate_aggregate_ai_analysis(context: AggregateAnalysisContext, analysis: EmployeeAIAnalysis, *,
                                    check_prose: bool = True) -> EmployeeAIAnalysis:
-    """Validate canonical saved/edited citations against freshly authorized released metrics."""
     categories, statistics = _aggregate_statistics(context)
     return _verify_aggregate_analysis(context, analysis, categories, statistics, check_prose=check_prose)
 
@@ -854,7 +838,6 @@ def _verify_aggregate_analysis(context: AggregateAnalysisContext, analysis: Empl
 
 def generate_aggregate_ai_analysis_from_context(context: AggregateAnalysisContext, *, job_id: int | None = None,
                                                 language: str = "en") -> tuple[EmployeeAIAnalysis, ai_trace.GenerationTrace]:
-    """Same provider and handle validator as the employee workflow, with aggregate-only instructions."""
     categories, statistics = _aggregate_statistics(context)
     analysis, trace = _generate_with_facts(
         _aggregate_registry(context, categories, statistics), context.scope_type,

@@ -117,7 +117,6 @@ function ReminderDialog({ campaignId, onClose, onSent }: {
   </Modal>;
 }
 
-/** Launch email, scheduled reminders and manual reminders for one campaign. */
 export default function CampaignEmails({ campaignId, isActive, hasEndDate }: { campaignId: number; isActive: boolean; hasEndDate: boolean }) {
   const dates = useDates();
   const { state, getAccessToken } = useAppAuth();

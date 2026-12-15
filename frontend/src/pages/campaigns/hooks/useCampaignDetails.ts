@@ -769,7 +769,6 @@ export function useCampaignDetails(id: string | undefined) {
     return loadedCampaign ?? campaign;
   }
 
-  /** A save succeeded but the follow-up refresh failed: say so without making the save look failed. */
   function refreshFailed(error: unknown, version: number, show: (message: string) => void, message: string) {
     handleAuthError(error);
     if (routeVersion.current === version) show(message);

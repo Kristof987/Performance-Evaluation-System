@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 
 const APP_NAME = 'Mirra';
 
-/** Sets the browser tab title, most specific part first: "Q3 Review · Campaigns · Mirra". */
 export function usePageTitle(...parts: (string | null | undefined | false)[]) {
   const title = [...parts.filter((part): part is string => Boolean(part && part.trim())), APP_NAME].join(' · ');
   useEffect(() => {
@@ -10,7 +9,6 @@ export function usePageTitle(...parts: (string | null | undefined | false)[]) {
   }, [title]);
 }
 
-/** Route-level title; a page that knows a more specific name (e.g. a campaign) overrides it. */
 export function PageTitle({ parts }: { parts: string[] }) {
   usePageTitle(...parts);
   return null;

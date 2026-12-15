@@ -5,7 +5,6 @@ import type { AccessTokenGetter } from './authenticated-api';
 
 type LinkedUser = AuthMe & { employee: NonNullable<AuthMe['employee']> };
 
-/** Auth0 is the only sign-in method; there is no other identity mode. */
 type AppAuthState =
   | { status: 'loading'; mode: 'auth0' }
   | { status: 'unauthenticated'; mode: 'auth0' }
@@ -32,7 +31,6 @@ const noAuth0: AccessTokenGetter = async () => {
   throw new Error('Auth0 sign-in is not configured.');
 };
 
-/** Without Auth0 settings nobody can sign in; the login page explains what is missing. */
 export function UnconfiguredAppAuthProvider({ children }: { children: ReactNode }) {
   return <AppAuthContext.Provider value={{
     state: { status: 'unauthenticated', mode: 'auth0' },

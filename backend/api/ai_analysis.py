@@ -1,5 +1,3 @@
-"""AI summaries in reports: employee, group and campaign analyses, their generation jobs, edits and approval."""
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -72,7 +70,6 @@ def approve_employee_ai_report(
 
 
 def _register_aggregate_ai_routes(scope_type: str, route: str) -> None:
-    """Keep both aggregate scopes on the same authorized HR workflow."""
     read_permissions = ("reports.read", "reports.read_team") if scope_type == "group" else ("reports.read",)
 
     def authorize_read(campaign_id: int, scope_id: int | None, actor: models.User, db: Session) -> None:

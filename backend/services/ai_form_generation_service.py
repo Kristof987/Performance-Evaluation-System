@@ -1,5 +1,3 @@
-"""Request-scoped questionnaire draft generation; never persists forms or sections."""
-
 from collections import Counter
 import json
 from uuid import uuid4

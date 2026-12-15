@@ -37,7 +37,6 @@ REPORTABLE_STATUSES = (CampaignStatus.REVIEW, CampaignStatus.CLOSED)
 
 def validate_date_edit(campaign: Campaign, start: datetime, end: datetime | None, *, now: datetime,
                        configuration_errors: Callable[[], Sequence[str]]) -> None:
-    """Validate date edits (already ordered by the caller): any date before activation, only a later deadline while active."""
     status = CampaignStatus(campaign.status)
     if status == CampaignStatus.ACTIVE:
         # Review ends filling for good, so a later deadline is how HR gives people more time.
@@ -63,7 +62,6 @@ def validate_date_edit(campaign: Campaign, start: datetime, end: datetime | None
 
 
 def reporting_allowed(campaign: Campaign) -> bool:
-    """Result availability is separate from reports.read and privacy suppression."""
     return CampaignStatus(campaign.status) in REPORTABLE_STATUSES
 
 
@@ -79,7 +77,6 @@ def record_snapshot_issuance(db: Session, campaign: Campaign, count: int,
 
 
 def status_of(filled_form: FilledForm) -> str:
-    """Submitted once it has a finish date; in progress once answers are saved; otherwise not started."""
     if filled_form.finish_date is not None:
         return "completed"
     return "in_progress" if filled_form.answers else "not_started"
@@ -97,7 +94,6 @@ def is_overdue(form: FilledForm, campaign: Campaign, *, now: datetime) -> bool:
 
 
 def resume_target(campaign: Campaign, now: datetime) -> CampaignStatus:
-    """A paused campaign returns where it was, except that a passed deadline ends filling."""
     if campaign.paused_from_status == CampaignStatus.REVIEW.value or (campaign.end_date is not None and now >= campaign.end_date):
         return CampaignStatus.REVIEW
     return CampaignStatus.ACTIVE
@@ -165,7 +161,6 @@ def transition_campaign(
 
 
 def set_campaign_archived(db: Session, campaign_id: int, archived: bool, *, actor_user_id: int, now: datetime) -> Campaign:
-    """Archiving is orthogonal to lifecycle; callers own the transaction."""
     campaign = db.query(Campaign).filter(Campaign.id == campaign_id).populate_existing().with_for_update().one_or_none()
     if campaign is None:
         raise CampaignLifecycleError("Campaign not found")

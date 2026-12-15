@@ -80,7 +80,6 @@ def start(db: Session, campaign_id: int, scope_type: str, scope_id: int | None, 
 
 def status(db: Session, campaign_id: int, scope_type: str, scope_id: int | None,
            *, actor: models.User, job_id: int | None = None) -> dict | None:
-    """Polled every few seconds; the route has already checked who may see this subject."""
     reporting_service.require_reports_access(campaign_id, actor, db)
     query = _subject_query(db, campaign_id, scope_type, scope_id)
     job = (query.filter(models.AIAnalysisGenerationJob.id == job_id).first() if job_id is not None
@@ -145,7 +144,6 @@ def _next_job(db: Session) -> int | None:
 
 
 def _recover_interrupted() -> None:
-    """A job left running by a stopped process is failed, never sent to the provider twice."""
     with SessionLocal() as db:
         db.query(models.AIAnalysisGenerationJob).filter(models.AIAnalysisGenerationJob.status == "running").update(
             {"status": "failed", "error_code": "worker_interrupted", "finished_at": datetime.now(timezone.utc)})

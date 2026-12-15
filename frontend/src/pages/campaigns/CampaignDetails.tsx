@@ -37,7 +37,6 @@ const UNSAVED_TAB_CONFIRM = {
   confirmLabel: 'Go to Overview',
 };
 
-/** "Saved, but couldn't refresh" and "state changed" messages are warnings; anything else that went wrong is an error. */
 function messageTone(message: string) {
   return /, but |state changed|status changed/i.test(message) ? 'warning' : 'error';
 }

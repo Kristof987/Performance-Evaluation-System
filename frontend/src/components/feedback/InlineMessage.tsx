@@ -11,11 +11,9 @@ interface InlineMessageProps {
   children: ReactNode;
   onDismiss?: () => void;
   className?: string;
-  /** Lets a form field point at this message with aria-describedby. */
   id?: string;
 }
 
-/** A message shown next to the action or form it belongs to. */
 export default function InlineMessage({ tone, children, onDismiss, className, id }: InlineMessageProps) {
   const Icon = ICONS[tone];
   const urgent = tone === 'error' || tone === 'warning';

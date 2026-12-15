@@ -1,5 +1,3 @@
-"""People administration: employees, invitations, company roles, groups and Excel imports."""
-
 from fastapi import APIRouter, Depends, File, UploadFile
 from sqlalchemy.orm import Session
 
@@ -41,7 +39,6 @@ def get_company_roles(db: Session = Depends(get_db),
 @router.delete("/people/company-roles/{role_id}", response_model=list[schemas.CompanyRoleUsage])
 def delete_company_role(role_id: int, db: Session = Depends(get_db),
                         actor: models.User = Depends(require_permission("employees.manage"))):
-    """Unused roles are deleted; roles that campaigns refer to are archived so their reports keep the name."""
     return people_service.delete_company_role(role_id=role_id, db=db, actor=actor)
 
 

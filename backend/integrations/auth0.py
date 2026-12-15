@@ -1,5 +1,3 @@
-"""Validate Auth0 API access tokens without relying on client-supplied identity."""
-
 import os
 import re
 from functools import lru_cache

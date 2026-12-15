@@ -1,5 +1,3 @@
-"""Workspace administration: settings, default reminders, permissions and the audit log."""
-
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query

@@ -6,7 +6,6 @@ import { usePageTitle } from '../../app/usePageTitle';
 import './auth0-transition.css';
 import LoadingState from '../../components/feedback/LoadingState';
 
-/** Shown for any URL that matches no route (typos, removed pages, broken links). */
 export default function NotFound() {
   const { state } = useAppAuth();
   const location = useLocation();

@@ -1,5 +1,3 @@
-"""User accounts: sign-in tracking, invitation status, e-mail checks and the account profile."""
-
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
@@ -14,7 +12,6 @@ from business_calendar import BUSINESS_TIMEZONE
 
 
 def record_sign_in(user: models.User, db: Session) -> None:
-    """The app calls /auth/me on every start; store it as the last sign-in, at most every 5 minutes."""
     now = datetime.now(timezone.utc)
     if user.last_login is None or now - user.last_login > timedelta(minutes=5):
         user.last_login = now

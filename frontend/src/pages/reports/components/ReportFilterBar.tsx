@@ -46,7 +46,6 @@ function GroupPicker({ groups, onPick, noun }: { groups: Option[]; onPick: (id: 
   </div>;
 }
 
-/** Groups (or roles) to compare: toggled chips for the first few, a searchable picker for the rest. */
 export function GroupToggles({ groups, selected, colorOf, onChange, noun = GROUP_NOUN }: { groups: Option[]; selected: number[]; colorOf: (id: number) => string; onChange: (ids: number[]) => void; noun?: Noun }) {
   if (groups.length === 0) return null;
   const full = selected.length >= MAX_COMPARED_GROUPS;
@@ -66,7 +65,6 @@ export function GroupToggles({ groups, selected, colorOf, onChange, noun = GROUP
   </div>;
 }
 
-/** Compare the campaign by assignment groups or by the evaluated employees' company roles. */
 export function DimensionSwitch({ value, onChange }: { value: 'groups' | 'roles'; onChange: (value: 'groups' | 'roles') => void }) {
   return <div className="reports-dimension-switch" role="group" aria-label="Compare by">
     {(['groups', 'roles'] as const).map((item) => <button key={item} type="button" aria-pressed={value === item} className={value === item ? 'is-active' : ''} onClick={() => onChange(item)}>{item === 'groups' ? 'Groups' : 'Roles'}</button>)}

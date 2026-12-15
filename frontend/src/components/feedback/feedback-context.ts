@@ -5,7 +5,6 @@ export type ConfirmTone = 'default' | 'danger';
 export interface ConfirmOptions {
   title: string;
   message?: string;
-  /** Name the action ("Delete role", "Send 12 emails"); never just "OK". */
   confirmLabel: string;
   cancelLabel?: string;
   tone?: ConfirmTone;
@@ -14,11 +13,8 @@ export interface ConfirmOptions {
 export type ToastTone = 'success' | 'warning' | 'error';
 
 export interface ToastApi {
-  /** Auto-hides after a few seconds. */
   success: (message: string) => void;
-  /** Partly done ("Saved, but the list couldn't refresh"). Stays until dismissed. */
   warning: (message: string) => void;
-  /** Stays until dismissed, so it isn't missed. */
   error: (message: string) => void;
 }
 
@@ -35,7 +31,6 @@ function useFeedback(): FeedbackApi {
   return value;
 }
 
-/** `if (!(await confirm({ title, confirmLabel }))) return;` */
 export function useConfirm() {
   return useFeedback().confirm;
 }

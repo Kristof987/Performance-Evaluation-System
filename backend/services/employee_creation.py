@@ -1,5 +1,3 @@
-"""Shared persistence for employees entered by HR or imported from a spreadsheet."""
-
 from itertools import chain, count
 
 from fastapi import HTTPException
@@ -28,7 +26,6 @@ def get_or_create_company_role(role_name: str, db: Session):
 
 
 def default_system_role(db: Session) -> models.SystemRole:
-    """The system role of a new employee whose row or form names none."""
     role = db.query(models.SystemRole).filter(func.lower(models.SystemRole.name) == DEFAULT_SYSTEM_ROLE.lower()).first()
     if role is None:
         raise HTTPException(status_code=500, detail="Employee system role is unavailable")

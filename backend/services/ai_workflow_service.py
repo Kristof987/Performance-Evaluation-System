@@ -1,5 +1,3 @@
-"""Authorized, versioned HR review of individual analyses (no employee publication)."""
-
 import json
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -24,13 +22,11 @@ APPROVE = "ai_analysis.approve"
 
 
 def preferred_language(db: Session, actor: models.User) -> str:
-    """The analysis is written in the language of the person who generates it."""
     preferences = db.get(models.UserPreferences, actor.id)
     return preferences.language if preferences is not None else "en"
 
 
 def _audit_employee(db: Session, actor: models.User, record: models.EmployeeAIAnalysis, action: str) -> None:
-    """Metadata only, never the generated text."""
     employee = db.get(models.Employee, record.evaluatee_employee_id)
     campaign = db.get(models.Campaign, record.campaign_id)
     workspace_settings_service.record_audit(
@@ -41,7 +37,6 @@ def _audit_employee(db: Session, actor: models.User, record: models.EmployeeAIAn
 
 
 def can_see_drafts(actor: models.User, db: Session) -> bool:
-    """Unapproved AI text is unreviewed: only people who generate, edit or approve it may read it."""
     return permissions.has_permission(actor, db, GENERATE) or permissions.has_permission(actor, db, APPROVE)
 
 
@@ -50,7 +45,6 @@ def visible_versions(records: list, actor: models.User, db: Session) -> list:
 
 
 def capabilities(actor: models.User, db: Session, *, archived: bool) -> dict:
-    """Flags the Reports UI uses to show generate, edit and approve controls."""
     enabled = workspace_settings_service.ai_enabled(db)
     can_generate = permissions.has_permission(actor, db, GENERATE) and not archived
     # A demo account may edit drafts but never start a paid generation.
@@ -59,7 +53,6 @@ def capabilities(actor: models.User, db: Session, *, archived: bool) -> dict:
 
 
 def _writable(context, db: Session, actor: models.User, permission: str = GENERATE) -> None:
-    """Employee and aggregate contexts alike: the permission, and no changes in an archived campaign."""
     if not permissions.has_permission(actor, db, permission):
         raise HTTPException(status_code=403, detail="Analysis management permission required")
     if db.get(models.Campaign, context.campaign_id).is_archived:
@@ -109,7 +102,6 @@ def citations(analysis: EmployeeAIAnalysis) -> set[str]:
 
 
 def _evidence_summary(context: EmployeeAnalysisContext, analysis: EmployeeAIAnalysis) -> dict:
-    """Freeze only cited, reportable aggregates and self feedback; never colleagues' comment text."""
     written = {item.reference.evidence_id: item.response_text for item in context.qualitative_evidence
                if item.reference.category == "self"}
     peer_comments = {item.reference.evidence_id for item in context.qualitative_evidence if item.reference.category == "peer"}
@@ -154,7 +146,6 @@ _SERIALIZED = ("id", "campaign_id", "version", "parent_analysis_id", "status", "
 
 
 def serialize_version(item, fingerprint: str, *subject_fields: str) -> dict:
-    """An employee or aggregate analysis version; `outdated` compares it with the current source data."""
     return {**{field: getattr(item, field) for field in (*_SERIALIZED, *subject_fields)},
             "outdated": item.source_fingerprint != fingerprint, "analysis": item.analysis,
             "evidence": item.evidence_summary}
@@ -166,7 +157,6 @@ def _serialize(item: models.EmployeeAIAnalysis, fingerprint: str) -> dict:
 
 def edited_copy(record, content: EmployeeAIAnalysis, evidence: dict, fingerprint: str, version: int,
                 actor: models.User, **subject):
-    """HR's edit is saved as a new Draft version that keeps where the generated text came from."""
     return type(record)(
         **subject, campaign_id=record.campaign_id, version=version, parent_analysis_id=record.id, status="draft",
         is_current_approved=False, analysis=content.model_dump(mode="json"), evidence_summary=evidence,
@@ -177,7 +167,6 @@ def edited_copy(record, content: EmployeeAIAnalysis, evidence: dict, fingerprint
 
 
 def mark_approved(db: Session, record, prior, actor: models.User) -> None:
-    """At most one approved version per subject is current."""
     if prior is not None:
         prior.is_current_approved = False
         db.flush()
@@ -228,7 +217,6 @@ def _commit_generation_result(db: Session, record, job_id: int | None) -> None:
 
 def generate(db: Session, campaign_id: int, employee_id: int, *, actor: models.User,
              job_id: int | None = None) -> dict:
-    """One context, one paid call, one Draft; the job queue already allows one generation per employee."""
     context = build_employee_analysis_context(db, campaign_id, employee_id, actor=actor)
     _writable(context, db, actor)
     fingerprint = _fingerprint(db, campaign_id, employee_id)
