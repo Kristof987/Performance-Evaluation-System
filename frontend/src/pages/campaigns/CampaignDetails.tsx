@@ -41,7 +41,13 @@ function messageTone(message: string) {
   return /, but |state changed|status changed/i.test(message) ? 'warning' : 'error';
 }
 
+// Every campaign gets a fresh page, so nothing from the previous one is left over.
 export function CampaignDetails() {
+  const { id } = useParams();
+  return <CampaignDetailsPage key={id} />;
+}
+
+function CampaignDetailsPage() {
   const dates = useDates();
   const { id } = useParams();
   const { state, getAccessToken } = useAppAuth();
