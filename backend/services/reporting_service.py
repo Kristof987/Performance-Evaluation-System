@@ -108,11 +108,7 @@ def require_reports_access(campaign_id: int | None, actor: models.User, db: Sess
 
 
 def aggregate_reporting_access(campaign_id: int, actor: models.User, db: Session) -> bool:
-    """Management grant permits unsuppressed statistics, never raw submissions.
-
-    Check campaign eligibility here as well as at each report entry point; a
-    caller cannot turn on this policy by supplying a role label or query flag.
-    """
+    """Whether the user sees hidden scores too (campaigns.manage). Never gives raw answers."""
     require_reports_access(campaign_id, actor, db)
     return permissions.has_permission(actor, db, "campaigns.manage")
 
@@ -161,13 +157,10 @@ def campaign_report_rows(campaign_id: int, db: Session) -> list[Any]:
 def build_written_feedback(campaign_id: int, question_key: str | None, evaluation_type: str,
                            actor: models.User, db: Session, *, employee_id: int | None = None,
                            section_id: int | None = None) -> dict[str, Any]:
-    """Release submitted issued Text answers without reviewer metadata.
+    """Submitted text answers, without who wrote them.
 
-    HR (campaign management) sees every employee once questionnaires are issued. A group
-    leader, who discusses the results with HR, sees the members of the groups they lead
-    (never themself) once the campaign is in Review or Closed, and colleague answers only
-    under the same reviewer threshold as their scores. Identity-hidden presentation does
-    not make raw prose anonymous: its content may still reveal its author.
+    HR sees every employee. A group leader sees the members of their groups (never themself)
+    from Review on, and colleagues' answers only above the same reviewer threshold as the scores.
     """
     from services import question_analytics_service
 

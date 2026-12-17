@@ -1,9 +1,4 @@
-"""Authorized aggregate AI inputs, derived only from released Reports values.
-
-Aggregate evidence references identify released report metrics, not individual
-answers. The source fingerprint binds each metric snapshot to the exact campaign
-assignments and current membership/role interpretation used at construction.
-"""
+"""AI input for group and campaign summaries, built only from values the reports also show."""
 
 from hashlib import sha256
 import json

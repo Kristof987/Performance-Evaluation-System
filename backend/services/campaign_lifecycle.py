@@ -1,9 +1,4 @@
-"""Campaign lifecycle domain logic for authenticated campaign transitions.
-
-Callers must supply a non-committing configuration validator and issuance function
-when activating a campaign. Keep the session open and commit only after this
-function succeeds. Row locking serializes competing transitions for one campaign.
-"""
+"""Campaign status changes. The campaign row is locked, so two changes cannot run at once."""
 
 from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
@@ -110,11 +105,9 @@ def transition_campaign(
     validate_configuration: Callable[[Campaign, Session], Sequence[str]] | None = None,
     issue_snapshots: Callable[[Campaign, Session], Sequence[str]] | None = None,
 ) -> Campaign:
-    """Lock and flush a transition/history atomically; never commits the caller's transaction.
+    """Change the status and record it; the caller commits.
 
-    Scheduling and activation need validate_configuration, activation also issue_snapshots (the
-    lifecycle worker). Issuance must be idempotent and must not commit; a failure rolls back the
-    nested transaction, including snapshots written during the attempt.
+    Activation also issues the questionnaires. If that fails, nothing from the attempt is kept.
     """
     target = CampaignStatus(target)
     campaign = db.query(Campaign).filter(Campaign.id == campaign_id).populate_existing().with_for_update().one_or_none()

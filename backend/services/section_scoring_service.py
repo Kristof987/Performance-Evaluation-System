@@ -1,8 +1,4 @@
-"""Internal schema-v2 Section scoring. API callers must use Reports authorization.
-
-Only released ScoreResult values may be sent to a client; evaluator-level scores
-and unsuppressed employee means are intermediate calculations, not API payloads.
-"""
+"""Section scores. Only visible ScoreResult values may leave the backend; per-reviewer scores never do."""
 
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence

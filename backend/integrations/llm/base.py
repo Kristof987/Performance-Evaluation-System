@@ -1,10 +1,6 @@
-"""A provider-independent way to ask a language model for structured output.
+"""Asking a language model for structured output, the same way for every provider.
 
-The services describe what they need (instructions, the user message and a Pydantic schema);
-an adapter per provider turns that into the provider's own API call. Exactly one provider is
-active in a deployment, chosen by configuration, so evaluation data only ever goes to the
-provider the organization approved. A benchmark may run a single call with other settings
-through `override`, without touching that configuration.
+One provider is active per deployment, set in the configuration.
 """
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -20,11 +16,7 @@ JSON_MODES = ("schema", "object")
 
 
 class LLMError(Exception):
-    """A provider call failed in one of a few known ways.
-
-    Never carries the provider's own message: it may echo the HR data that was sent.
-    `detail` only names the schema locations of invalid output, so a retry can be told what to fix.
-    """
+    """A failed model call. Never holds the provider's message, which may repeat the data sent."""
 
     CATEGORIES = ("not_configured", "invalid_configuration", "timeout", "rate_limited",
                   "unavailable", "invalid_output", "refused")

@@ -120,12 +120,7 @@ def _released(metadata: dict, items: list[Observation], availability: str) -> di
 
 
 def _peer_release_allowed(cohort: list[Observation], *, single_employee: bool) -> bool:
-    """Colleagues' answers are shown only behind enough distinct reviewers.
-
-    An employee needs at least the minimum number of reviewers. A group, role or campaign
-    also needs enough evaluated employees, and every one of them enough reviewers: otherwise
-    the cohort total minus the other employees' visible results would reveal a single answer.
-    """
+    """Whether colleagues' answers can be shown: enough reviewers, and for groups enough employees too."""
     reviewers = reporting_service.min_individual_peer_reviewers()
     by_employee: dict[int, set[int]] = defaultdict(set)
     for item in cohort:

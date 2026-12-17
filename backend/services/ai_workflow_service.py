@@ -60,11 +60,7 @@ def _writable(context, db: Session, actor: models.User, permission: str = GENERA
 
 
 def _fingerprint(db: Session, campaign_id: int, employee_id: int) -> str:
-    """Hash the complete submitted source set, including issued snapshots and answers.
-
-    Invalid historical submissions are included: fixing their content must make older
-    analyses stale too. Draft answers are excluded.
-    """
+    """Hash of every submitted answer about the subject; if it changes, older summaries are stale."""
     digest = sha256(b"employee-ai-source-v1\n")
     rows = db.query(models.FilledForm).filter(
         models.FilledForm.campaign_id == campaign_id, models.FilledForm.evaluatee_id == employee_id,

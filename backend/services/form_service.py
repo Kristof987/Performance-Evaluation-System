@@ -49,11 +49,7 @@ def validate_question_definitions(questions: list[dict], db: Session | None = No
 
 
 def form_issuance_errors(structure: list[dict], db: Session | None = None) -> list[str]:
-    """Readiness is deliberately separate from draft persistence.
-
-    The draft rules run first, so structure, unique question IDs, scale direction and
-    endpoint labels are already valid below; this adds only what issuing needs on top.
-    """
+    """What a saved form still lacks before it can be sent out in a campaign."""
     try:
         validate_question_definitions(structure, db)
     except HTTPException as error:

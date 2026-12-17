@@ -1,8 +1,4 @@
-"""Internal, request-scoped employee analysis generation. No API route or persistence.
-
-Model output is untrusted even when the provider parses it into a Pydantic model.
-Evidence IDs are citations, never credentials for retrieving the underlying answers.
-"""
+"""Generating and checking an employee's AI summary. The model's answer is never trusted as is."""
 
 import json
 import hashlib
@@ -459,10 +455,7 @@ def _register_average(registry: dict[str, _Statistic], prefix: str, statistics: 
 
 
 def _released_statistics(context: EmployeeAnalysisContext) -> tuple[dict[str, str], dict[str, _Statistic]]:
-    """The released evidence (ID → peer/self) and the averages that facts may cite.
-
-    Explicit allowlist: no names, employee IDs, source records or suppressed values.
-    """
+    """The visible averages the facts may cite; no names, IDs or hidden values."""
     statistics: dict[str, _Statistic] = {}
     categories: dict[str, str] = {}
     for scope, rows in (("question", context.questions), ("section", context.sections)):
@@ -764,10 +757,7 @@ def _apply_translation(analysis: EmployeeAIAnalysis, translated: TranslatedAnaly
 
 def translate_analysis(analysis: EmployeeAIAnalysis, language: str, *, comments: list[str] | None = None,
                        trace: ai_trace.GenerationTrace | None = None) -> EmployeeAIAnalysis:
-    """Validation runs on the English text; the reader's language is a faithful translation of it.
-
-    A translation that fails its checks twice keeps the verified English analysis.
-    """
+    """Translate the checked English summary; if the translation fails twice, keep the English."""
     if language not in LANGUAGE_NAMES:
         return analysis
     instructions = _TRANSLATION_INSTRUCTIONS.format(language=LANGUAGE_NAMES[language])

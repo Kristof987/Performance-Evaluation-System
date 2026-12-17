@@ -1,10 +1,7 @@
-"""Prepare snapshot-based evidence for authorized internal analysis; never expose directly as a route.
+"""AI input for one employee's summary.
 
-Per-reviewer ratings are deliberately absent from the serialized contract. Peer written
-comments are included only once enough distinct colleagues wrote them, without reviewer
-identity, in a fixed shuffled order and with people's names replaced.
-Evidence IDs are locators, not authorization tokens: resolve them only after rechecking
-reports access, campaign/evaluatee scope, and the same suppression rules.
+Individual reviewers' ratings are never included. Colleagues' comments are included only when
+enough colleagues wrote one, without their authors, shuffled and with people's names replaced.
 """
 
 import hashlib

@@ -352,10 +352,7 @@ def remove_people_group_member(*, group_id: int, employee_id: int, db: Session):
 
 
 def ensure_group_membership_mutable(group_id: int | None, employee_id: int, db: Session, *, role_change: bool = False):
-    """Issued evaluations freeze group and company role, so history survives promotions and moves.
-
-    Only a running campaign still needs the person where it planned them.
-    """
+    """Block group and role changes that a running campaign still relies on."""
     assignment_query = db.query(models.FilledForm).filter(
         or_(models.FilledForm.evaluator_id == employee_id, models.FilledForm.evaluatee_id == employee_id),
     )
