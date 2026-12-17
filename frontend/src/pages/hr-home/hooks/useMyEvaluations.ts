@@ -1,5 +1,5 @@
 import { fetchAssignedEvaluations } from '../../employee-home/employee-home.api';
-import { useAppAuth } from '../../../auth/AppAuth';
+import { useAppAuth } from '../../../auth/useAppAuth';
 import { ApiAccessError } from '../../../auth/authenticated-api';
 import { useApiResource } from '../../../app/useApiResource';
 

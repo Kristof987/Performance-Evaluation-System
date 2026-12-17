@@ -1,7 +1,7 @@
 import type { RefObject } from 'react';
 import type { AccessTokenGetter } from '../../../auth/authenticated-api';
 import type { useToast } from '../../../components/feedback/feedback-context';
-import type { CampaignFeedback } from '../components/CampaignValidationPanel';
+import type { CampaignFeedback } from '../campaign-feedback';
 import type { Campaign, CampaignEvaluationMatrix, CampaignEvaluationRules } from '../campaign.types';
 import { matrixKey } from '../matrix.utils';
 

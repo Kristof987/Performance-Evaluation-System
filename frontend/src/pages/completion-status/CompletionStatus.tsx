@@ -3,7 +3,7 @@ import { useApiResource } from '../../app/useApiResource';
 import { Link, useParams } from 'react-router';
 import AppLayout from '../layout/AppLayout';
 import { formatUserName } from '../layout/sidebar-user';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import { ApiAccessError } from '../../auth/authenticated-api';
 import { fetchCompletionStatus, type CompletionStatusResponse } from './completionStatus.api';
 import CampaignEmails from './CampaignEmails';

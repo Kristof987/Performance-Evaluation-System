@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useApiResource } from '../../../app/useApiResource';
-import { useAppAuth } from '../../../auth/AppAuth';
+import { useAppAuth } from '../../../auth/useAppAuth';
 import { fetchWorkspaceSettings, patchWorkspaceSettings, type WorkspaceSettings } from '../workspace.api';
 import SaveBar from './SaveBar';
 import InlineMessage from '../../../components/feedback/InlineMessage';

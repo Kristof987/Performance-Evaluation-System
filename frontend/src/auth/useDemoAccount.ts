@@ -1,4 +1,4 @@
-import { useAppAuth } from './AppAuth';
+import { useAppAuth } from './useAppAuth';
 
 export function useDemoAccount(): boolean {
   const { state } = useAppAuth();

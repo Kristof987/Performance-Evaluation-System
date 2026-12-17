@@ -241,7 +241,7 @@ export function useCampaignSetup(ctx: CampaignContext) {
     const group = editableMatrixGroup(groupId);
     if (!group) return;
     setSelectedMatrixAssignments((current) => {
-      const next = toggleMatrixPair(group, evaluationRules, current, evaluatorId, evaluateeId, selectedSelfForms);
+      const next = toggleMatrixPair(group, evaluationRules, current, evaluatorId, evaluateeId);
       return next === current || evaluatorId !== evaluateeId ? next
         : synchronizeSelfPair(evaluationMatrix.groups, next, groupId, evaluatorId, Boolean(next[matrixKey(groupId, evaluatorId, evaluateeId)]));
     });
@@ -251,7 +251,7 @@ export function useCampaignSetup(ctx: CampaignContext) {
   function applyMatrixSelectAll(groupId: number) {
     const group = editableMatrixGroup(groupId);
     if (!group) return;
-    const next = withSelfPairs(selectMatrixPairs(group, evaluationRules, selectedMatrixAssignments, false, selectedSelfForms), groupId, group.employees, true);
+    const next = withSelfPairs(selectMatrixPairs(group, evaluationRules, selectedMatrixAssignments, false), groupId, group.employees, true);
     setSelectedMatrixAssignments(next);
     setMatrixMessage(matrixDirty(next, selectedMatrixAssignments) ? '' : 'All eligible pairs are already selected.');
   }
@@ -259,7 +259,7 @@ export function useCampaignSetup(ctx: CampaignContext) {
   function applyMatrixSelfEvaluations(groupId: number) {
     const group = editableMatrixGroup(groupId);
     if (!group) return;
-    const next = withSelfPairs(selectMatrixPairs(group, evaluationRules, selectedMatrixAssignments, true, selectedSelfForms), groupId, group.employees, true);
+    const next = withSelfPairs(selectMatrixPairs(group, evaluationRules, selectedMatrixAssignments, true), groupId, group.employees, true);
     const locked = group.employees.filter((person) => group.assignments.some((item) =>
       item.issued && item.evaluatorId === person.id && item.evaluateeId === person.id)).length;
     setSelectedMatrixAssignments(next);
@@ -282,7 +282,7 @@ export function useCampaignSetup(ctx: CampaignContext) {
     const group = editableMatrixGroup(groupId);
     if (!group) return;
     setSelectedMatrixAssignments((current) =>
-      withSelfPairs(clearMatrixPairs(group, evaluationRules, current, selectedSelfForms), groupId, group.employees, false));
+      withSelfPairs(clearMatrixPairs(group, evaluationRules, current), groupId, group.employees, false));
     setMatrixMessage('');
   }
 

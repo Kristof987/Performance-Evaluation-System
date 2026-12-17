@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useAuth0 } from '@auth0/auth0-react';
 import { useLocation } from 'react-router';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import { safeReturnPath } from '../../auth/return-path';
 import InlineMessage from '../../components/feedback/InlineMessage';
 import LoadingState from '../../components/feedback/LoadingState';

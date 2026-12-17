@@ -3,7 +3,7 @@ import { useApiResource } from '../../app/useApiResource';
 import { ChevronDown, Search } from 'lucide-react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import type { AccessTokenGetter } from '../../auth/authenticated-api';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import LoadError from '../../components/feedback/LoadError';
 import LoadingState from '../../components/feedback/LoadingState';
 import { fetchAnswersIndex, fetchEmployeeAnswers } from './api/reports.api';

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { errorMessage } from '../../../app/errors';
 import type { CampaignOperationalMetrics } from '../campaign.types';
-import { campaignFeedbackFromError, type CampaignFeedback } from '../components/CampaignValidationPanel';
+import { campaignFeedbackFromError, type CampaignFeedback } from '../campaign-feedback';
 import {
   changeCampaignLifecycle, changeCampaignSchedule, fetchCampaign, fetchCampaignOperationalMetrics, type CampaignLifecycleAction,
 } from '../campaign.api';

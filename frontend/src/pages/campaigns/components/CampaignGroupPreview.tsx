@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Search } from 'lucide-react';
 import type { Employee } from '../../people/people.api';
 import type { CampaignGroup } from '../campaign.types';
@@ -13,10 +13,11 @@ export default function CampaignGroupPreview({ employees, selectedGroups, loadin
   error: string;
 }) {
   const [query, setQuery] = useState('');
-  const [page, setPage] = useState(1);
-  const selectedKey = selectedGroups.map((group) => group.id).join(',');
-
-  useEffect(() => { setPage(1); }, [query, selectedKey]);
+  // The page belongs to one search and group selection; changing either starts again from page 1.
+  const filterKey = `${query}|${selectedGroups.map((group) => group.id).join(',')}`;
+  const [paging, setPaging] = useState({ key: filterKey, page: 1 });
+  const page = paging.key === filterKey ? paging.page : 1;
+  const setPage = (next: number) => setPaging({ key: filterKey, page: next });
 
   const members = new Map<number, { employee: Employee; groups: string[] }>();
   for (const employee of employees ?? []) {

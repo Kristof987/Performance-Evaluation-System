@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useAppAuth } from '../../../auth/AppAuth';
+import { useAppAuth } from '../../../auth/useAppAuth';
 import { useDemoAccount } from '../../../auth/useDemoAccount';
 import Avatar from '../../../components/Avatar';
 import InlineMessage from '../../../components/feedback/InlineMessage';

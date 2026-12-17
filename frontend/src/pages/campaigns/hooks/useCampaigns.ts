@@ -9,7 +9,7 @@ import type {
 import { emptyCampaignForm, validateCampaignTimes } from '../campaign.utils';
 import { createCampaign, fetchCampaigns } from '../campaign.api';
 import { formatUserName } from '../../layout/sidebar-user';
-import { useAppAuth } from '../../../auth/AppAuth';
+import { useAppAuth } from '../../../auth/useAppAuth';
 import { ApiAccessError } from '../../../auth/authenticated-api';
 import { useToast } from '../../../components/feedback/feedback-context';
 import { errorMessage } from '../../../app/errors';

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core';
 import { Archive, ArrowLeft, Check, ChevronDown, ChevronRight, FilePlus2, FileSpreadsheet, FileText, GripVertical, Layers3, Plus, Sparkles, Trash2, X } from 'lucide-react';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import { useDemoAccount } from '../../auth/useDemoAccount';
 import { ApiAccessError } from '../../auth/authenticated-api';
 import AppLayout from '../layout/AppLayout';

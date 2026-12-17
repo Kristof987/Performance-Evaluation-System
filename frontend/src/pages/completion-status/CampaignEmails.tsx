@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useApiResource } from '../../app/useApiResource';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import { useDemoAccount } from '../../auth/useDemoAccount';
 import InlineMessage from '../../components/feedback/InlineMessage';
 import { useConfirm, useToast } from '../../components/feedback/feedback-context';

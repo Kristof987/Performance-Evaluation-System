@@ -187,13 +187,17 @@ function AIAnalysisPanel({ scope, getAccessToken }: Props) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [editing, setEditing] = useState<AIAnalysis | null>(null);
   const [busy, setBusy] = useState<'generate' | 'save' | 'approve' | null>(null);
-  const [error, setError] = useState('');
+  // Load and status errors belong to one reload; retrying hides them without an extra render.
+  const [loadError, setLoadError] = useState({ at: -1, message: '' });
   const [actionError, setActionError] = useState('');
   const [reload, setReload] = useState(0);
   const [jobReload, setJobReload] = useState(0);
   const [job, setJob] = useState<AIAnalysisGenerationJob | null>(null);
-  const [jobReady, setJobReady] = useState(false);
-  const [jobError, setJobError] = useState('');
+  const [jobReadyAt, setJobReadyAt] = useState<number | null>(null);
+  const [jobErrorState, setJobErrorState] = useState({ at: -1, message: '' });
+  const error = loadError.at === reload ? loadError.message : '';
+  const jobReady = jobReadyAt === jobReload;
+  const jobError = jobErrorState.at === jobReload ? jobErrorState.message : '';
   const actionPending = useRef(false);
   const actionController = useRef<AbortController | null>(null);
   const jobRequestEpoch = useRef(0);
@@ -202,9 +206,12 @@ function AIAnalysisPanel({ scope, getAccessToken }: Props) {
   const accessTokenRef = useRef(getAccessToken);
   const historyRef = useRef(history);
   const editingRef = useRef(editing);
-  accessTokenRef.current = getAccessToken;
-  historyRef.current = history;
-  editingRef.current = editing;
+  // Declared before the loading effects, so they always read the latest values.
+  useEffect(() => {
+    accessTokenRef.current = getAccessToken;
+    historyRef.current = history;
+    editingRef.current = editing;
+  });
 
   useEffect(() => {
     return () => { actionController.current?.abort(); };
@@ -212,26 +219,23 @@ function AIAnalysisPanel({ scope, getAccessToken }: Props) {
 
   useEffect(() => {
     const controller = new AbortController();
-    setError('');
     fetchAIAnalyses(accessTokenRef.current, scope, controller.signal)
       .then((result) => { if (!controller.signal.aborted) { setHistory(result); setSelectedId((previous) => previous !== null && result.versions.some((version) => version.id === previous) ? previous : result.versions[0]?.id ?? null); } })
-      .catch((cause) => { if (!controller.signal.aborted) setError(errorMessage(cause, 'Analysis could not be loaded.')); });
+      .catch((cause) => { if (!controller.signal.aborted) setLoadError({ at: reload, message: errorMessage(cause, 'Analysis could not be loaded.') }); });
     return () => controller.abort();
   }, [scope.campaignId, scope.type, scope.type === 'employee' ? scope.employeeId : scope.type === 'group' ? scope.groupId : null, reload]);
 
   useEffect(() => {
     const controller = new AbortController();
     const epoch = jobRequestEpoch.current;
-    setJobReady(false);
-    setJobError('');
     fetchLatestGenerationJob(accessTokenRef.current, scope, controller.signal)
       .then((latest) => {
         if (controller.signal.aborted || epoch !== jobRequestEpoch.current || (latest && latest.id < acceptedJobId.current)) return;
         if (latest) acceptedJobId.current = latest.id;
         setJob(latest);
-        setJobReady(true);
+        setJobReadyAt(jobReload);
         if (latest?.status === 'succeeded') {
-          if (latest.analysis_id === null) setJobError('Completed generation has no analysis. Please check its status again.');
+          if (latest.analysis_id === null) setJobErrorState({ at: jobReload, message: 'Completed generation has no analysis. Please check its status again.' });
           else if (handledSuccessJobId.current !== latest.id && !historyRef.current?.versions.some((version) => version.id === latest.analysis_id)) {
             handledSuccessJobId.current = latest.id;
             if (!editingRef.current) setSelectedId(latest.analysis_id);
@@ -240,7 +244,7 @@ function AIAnalysisPanel({ scope, getAccessToken }: Props) {
         }
       })
       .catch((cause) => {
-        if (!controller.signal.aborted && epoch === jobRequestEpoch.current) setJobError(errorMessage(cause, 'Generation status could not be loaded.'));
+        if (!controller.signal.aborted && epoch === jobRequestEpoch.current) setJobErrorState({ at: jobReload, message: errorMessage(cause, 'Generation status could not be loaded.') });
       });
     return () => controller.abort();
   }, [scope.campaignId, scope.type, scope.type === 'employee' ? scope.employeeId : scope.type === 'group' ? scope.groupId : null, jobReload]);
@@ -256,7 +260,7 @@ function AIAnalysisPanel({ scope, getAccessToken }: Props) {
           if (controller.signal.aborted || epoch !== jobRequestEpoch.current || latest.id < acceptedJobId.current) return;
           setJob(latest);
           if (latest.status === 'succeeded') {
-            if (latest.analysis_id === null) setJobError('Completed generation has no analysis. Please check its status again.');
+            if (latest.analysis_id === null) setJobErrorState({ at: jobReload, message: 'Completed generation has no analysis. Please check its status again.' });
             else if (handledSuccessJobId.current !== latest.id) {
               handledSuccessJobId.current = latest.id;
               if (!editingRef.current) setSelectedId(latest.analysis_id);
@@ -266,11 +270,11 @@ function AIAnalysisPanel({ scope, getAccessToken }: Props) {
           }
         })
         .catch((cause) => {
-          if (!controller.signal.aborted && epoch === jobRequestEpoch.current) setJobError(errorMessage(cause, 'Generation status could not be loaded.'));
+          if (!controller.signal.aborted && epoch === jobRequestEpoch.current) setJobErrorState({ at: jobReload, message: errorMessage(cause, 'Generation status could not be loaded.') });
         });
     }, 2500);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [job, jobActive, jobReady, jobError, scope.campaignId, scope.type, scope.type === 'employee' ? scope.employeeId : scope.type === 'group' ? scope.groupId : null]);
+  }, [job, jobActive, jobReady, jobError, jobReload, scope.campaignId, scope.type, scope.type === 'employee' ? scope.employeeId : scope.type === 'group' ? scope.groupId : null]);
 
   const selected = history?.versions.find((version) => version.id === selectedId) ?? history?.versions[0] ?? null;
   async function perform(kind: 'save' | 'approve', task: () => Promise<AnalysisVersion>) {
@@ -311,11 +315,11 @@ function AIAnalysisPanel({ scope, getAccessToken }: Props) {
       const started = await generateAIAnalysis(getAccessToken, scope, controller.signal);
       if (controller.signal.aborted) return;
       acceptedJobId.current = started.id;
-      setJobReady(true);
-      setJobError('');
+      setJobReadyAt(jobReload);
+      setJobErrorState({ at: jobReload, message: '' });
       setJob(started);
       if (started.status === 'succeeded') {
-        if (started.analysis_id === null) setJobError('Completed generation has no analysis. Please check its status again.');
+        if (started.analysis_id === null) setJobErrorState({ at: jobReload, message: 'Completed generation has no analysis. Please check its status again.' });
         else {
           handledSuccessJobId.current = started.id;
           if (!editingRef.current) setSelectedId(started.analysis_id);
@@ -325,8 +329,8 @@ function AIAnalysisPanel({ scope, getAccessToken }: Props) {
       }
     } catch (cause) {
       if (!controller.signal.aborted) {
-        setJobReady(false);
-        setJobError(errorMessage(cause, 'Generation request failed.'));
+        setJobReadyAt(null);
+        setJobErrorState({ at: jobReload, message: errorMessage(cause, 'Generation request failed.') });
         setJobReload((value) => value + 1);
       }
     } finally {

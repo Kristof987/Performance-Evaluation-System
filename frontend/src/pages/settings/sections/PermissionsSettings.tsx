@@ -1,6 +1,6 @@
 import { Fragment, useState, type FormEvent } from 'react';
 import { useApiResource } from '../../../app/useApiResource';
-import { useAppAuth } from '../../../auth/AppAuth';
+import { useAppAuth } from '../../../auth/useAppAuth';
 import { createSystemRole, deleteSystemRole, fetchPermissionMatrix, savePermissionMatrix, type PermissionMatrix } from '../workspace.api';
 import SaveBar from './SaveBar';
 import InlineMessage from '../../../components/feedback/InlineMessage';

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import { useDemoAccount } from '../../auth/useDemoAccount';
 import { ApiAccessError } from '../../auth/authenticated-api';
 import AppLayout from '../layout/AppLayout';

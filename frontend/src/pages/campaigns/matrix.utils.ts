@@ -22,7 +22,6 @@ export function matrixCell(
   _rules: CampaignEvaluationRules,
   evaluatorId: number,
   evaluateeId: number,
-  _selfForms: Record<number, number | null> = {},
 ) {
   const evaluator = group.employees.find((employee) => employee.id === evaluatorId);
   const evaluatee = group.employees.find((employee) => employee.id === evaluateeId);
@@ -52,9 +51,8 @@ export function toggleMatrixPair(
   selection: MatrixSelection,
   evaluatorId: number,
   evaluateeId: number,
-  selfForms: Record<number, number | null> = {},
 ): MatrixSelection {
-  if (!matrixCell(group, rules, evaluatorId, evaluateeId, selfForms).editable) return selection;
+  if (!matrixCell(group, rules, evaluatorId, evaluateeId).editable) return selection;
   const key = matrixKey(group.groupId, evaluatorId, evaluateeId);
   return { ...selection, [key]: !selection[key] };
 }
@@ -75,24 +73,23 @@ export function selectMatrixPairs(
   rules: CampaignEvaluationRules,
   selection: MatrixSelection,
   selfOnly = false,
-  selfForms: Record<number, number | null> = {},
 ): MatrixSelection {
   const next = { ...selection };
   for (const evaluator of group.employees) {
     for (const evaluatee of group.employees) {
       if (selfOnly && evaluator.id !== evaluatee.id) continue;
-      if (!matrixCell(group, rules, evaluator.id, evaluatee.id, selfForms).editable) continue;
+      if (!matrixCell(group, rules, evaluator.id, evaluatee.id).editable) continue;
       next[matrixKey(group.groupId, evaluator.id, evaluatee.id)] = true;
     }
   }
   return next;
 }
 
-export function clearMatrixPairs(group: CampaignGroupEvaluationMatrix, rules: CampaignEvaluationRules, selection: MatrixSelection, selfForms: Record<number, number | null> = {}) {
+export function clearMatrixPairs(group: CampaignGroupEvaluationMatrix, rules: CampaignEvaluationRules, selection: MatrixSelection) {
   const next = { ...selection };
   for (const evaluator of group.employees) {
     for (const evaluatee of group.employees) {
-      if (!matrixCell(group, rules, evaluator.id, evaluatee.id, selfForms).editable) continue;
+      if (!matrixCell(group, rules, evaluator.id, evaluatee.id).editable) continue;
       next[matrixKey(group.groupId, evaluator.id, evaluatee.id)] = false;
     }
   }

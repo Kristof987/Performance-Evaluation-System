@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useAppAuth } from '../auth/AppAuth';
+import { useAppAuth } from '../auth/useAppAuth';
 import { usePreferences } from '../pages/settings/preferences-context';
 
 /**

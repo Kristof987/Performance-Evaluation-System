@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useApiResource } from '../../app/useApiResource';
 import { Link } from 'react-router';
 import AppLayout from '../layout/AppLayout';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import { ApiAccessError } from '../../auth/authenticated-api';
 import { fetchEmployeeDashboard, type AssignedEvaluation, type EmployeeResults } from './employee-home.api';
 import { dashboardWork, evaluationOverdue, evaluationStatus, evaluationTitle, historyByCampaign } from './employee-home.utils';

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import { defaultPreferences, fetchPreferences, patchPreferences, type Preferences } from './settings.api';
 import { applyTheme, cachedTheme } from './theme';
 import { PreferencesContext } from './preferences-context';

@@ -16,7 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 import { getAuthenticatedDashboardPath, getUserInitials } from './sidebar-user';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import { ACCESS, hasAccess, hasTeamReportsOnly, type AccessRule } from '../../app/access';
 
 export type SidebarPage =

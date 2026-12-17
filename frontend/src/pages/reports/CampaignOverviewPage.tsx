@@ -12,7 +12,7 @@ import { scoreColor, SERIES_COUNT, seriesColor, useChartTheme, type ChartTheme }
 import ReportsLayout from './ReportsLayout';
 import type { CampaignDashboard, CampaignRatingDistribution, DashboardGroup, DashboardTrendPoint, ReportCampaignOption } from './types/reports.types';
 import type { AccessTokenGetter } from '../../auth/authenticated-api';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import { hasTeamReportsOnly } from '../../app/access';
 import LoadError from '../../components/feedback/LoadError';
 import LoadingState from '../../components/feedback/LoadingState';

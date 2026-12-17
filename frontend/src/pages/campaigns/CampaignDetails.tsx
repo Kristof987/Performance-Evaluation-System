@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { Grid2X2, ListChecks, UserRound, UsersRound } from 'lucide-react';
 import CampaignPage from './components/CampaignPage';
-import CampaignValidationPanel, { type CampaignIssue, type CampaignIssueSection } from './components/CampaignValidationPanel';
+import CampaignValidationPanel from './components/CampaignValidationPanel';
+import type { CampaignIssue, CampaignIssueSection } from './campaign-feedback';
 import type { SetupSummaryItem } from './components/CampaignSetupSummary';
 import CampaignDetailHeader from './components/details/CampaignDetailHeader';
 import CampaignOverviewTab from './components/details/CampaignOverviewTab';
@@ -14,7 +15,7 @@ import CampaignDetailModals from './components/details/CampaignDetailModals';
 import { countLabel, messageTone, type SetupFlags, type SetupSection } from './components/details/details-shared';
 import { useCampaignDetails } from './hooks/useCampaignDetails';
 import { matrixSelectedCount } from './matrix.utils';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import { usePageTitle } from '../../app/usePageTitle';
 import { useConfirm } from '../../components/feedback/feedback-context';
 import InlineMessage from '../../components/feedback/InlineMessage';
@@ -193,11 +194,15 @@ function CampaignDetailsPage() {
     if (tab === 'setup') lastSetupSection.current = setupSection;
   }, [tab, setupSection]);
 
-  useEffect(() => {
+  // A link to a setup section scrolls to it. Checked while rendering, so the scroll target is set without an extra pass.
+  const sectionRequest = `${tab}:${requestedSection}`;
+  const [handledRequest, setHandledRequest] = useState(sectionRequest);
+  if (handledRequest !== sectionRequest) {
+    setHandledRequest(sectionRequest);
     if (tab === 'setup' && (requestedSection === 'pairs' || requestedSection === 'groups' || requestedSection === 'participants' || requestedSection === 'self-evaluations')) {
       setSetupTarget(requestedSection === 'pairs' ? 'matrix' : requestedSection === 'self-evaluations' ? 'self' : 'groups');
     }
-  }, [tab, requestedSection]);
+  }
 
   useEffect(() => {
     if (tab !== 'setup' || !setupTarget || !campaign) return;

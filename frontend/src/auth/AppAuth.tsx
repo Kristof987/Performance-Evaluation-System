@@ -1,31 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useAuth0 } from '@auth0/auth0-react';
-import { fetchAuthMe, type AuthMe } from '../pages/login/auth-me';
+import { fetchAuthMe } from '../pages/login/auth-me';
+import { AppAuthContext, type AppAuthState } from './useAppAuth';
 import type { AccessTokenGetter } from './authenticated-api';
-
-type LinkedUser = AuthMe & { employee: NonNullable<AuthMe['employee']> };
-
-type AppAuthState =
-  | { status: 'loading'; mode: 'auth0' }
-  | { status: 'unauthenticated'; mode: 'auth0' }
-  | { status: 'unlinked'; mode: 'auth0' }
-  | { status: 'error'; mode: 'auth0'; reason: 'forbidden' | 'network' | 'sdk' }
-  | { status: 'authenticated'; mode: 'auth0'; user: LinkedUser };
-
-type AppAuthContextValue = {
-  state: AppAuthState;
-  signOut: () => void;
-  retryAuth0: () => void;
-  getAccessToken: AccessTokenGetter;
-};
-
-const AppAuthContext = createContext<AppAuthContextValue | null>(null);
-
-export function useAppAuth(): AppAuthContextValue {
-  const context = useContext(AppAuthContext);
-  if (!context) throw new Error('AppAuthProvider is required');
-  return context;
-}
 
 const noAuth0: AccessTokenGetter = async () => {
   throw new Error('Auth0 sign-in is not configured.');

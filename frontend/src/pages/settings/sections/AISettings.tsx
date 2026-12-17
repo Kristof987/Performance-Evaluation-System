@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useApiResource } from '../../../app/useApiResource';
 import { Link } from 'react-router';
-import { useAppAuth } from '../../../auth/AppAuth';
+import { useAppAuth } from '../../../auth/useAppAuth';
 import {
   fetchPermissionMatrix, fetchWorkspaceSettings, patchWorkspaceSettings,
   type PermissionMatrix, type WorkspaceSettings,

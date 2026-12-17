@@ -58,7 +58,7 @@ export default function EvaluationMatrix({ group, notice, groups, onGroupChange,
   const [validationMessage, setValidationMessage] = useState('');
   const confirmRef = useRef<HTMLDivElement>(null);
   const clearTrigger = useRef<HTMLButtonElement>(null);
-  const clearable = matrixSelectedCount(selection, group.groupId) - matrixSelectedCount(clearMatrixPairs(group, rules, selection, selfForms), group.groupId);
+  const clearable = matrixSelectedCount(selection, group.groupId) - matrixSelectedCount(clearMatrixPairs(group, rules, selection), group.groupId);
   const selectedCount = matrixSelectedCount(selection, group.groupId);
   // Self pairs use the Self-evaluations tab, so role-based questionnaire rules never cover them.
   const selfPairsWithoutForm = group.employees.filter((person) => {
@@ -105,7 +105,7 @@ export default function EvaluationMatrix({ group, notice, groups, onGroupChange,
               <tr key={evaluator.id}>
                 <th scope="row"><span>{evaluator.name}</span><small>{evaluator.roleName}</small></th>
                 {group.employees.map((evaluatee) => {
-                   const cell = matrixCell(group, rules, evaluator.id, evaluatee.id, selfForms);
+                   const cell = matrixCell(group, rules, evaluator.id, evaluatee.id);
                    const key = matrixKey(group.groupId, evaluator.id, evaluatee.id);
                    const assignment = group.assignments.find((item) => item.evaluatorId === evaluator.id && item.evaluateeId === evaluatee.id);
                    const selected = Boolean(selection[key]);

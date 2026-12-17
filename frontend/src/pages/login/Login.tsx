@@ -5,7 +5,7 @@ import { getAuthenticatedDashboardPath } from '../layout/sidebar-user';
 import { AUTH0_CONFIGURED } from '../../config';
 import Auth0SignIn from './Auth0SignIn';
 import { safeReturnPath } from '../../auth/return-path';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import './Login.css';
 import InlineMessage from '../../components/feedback/InlineMessage';
 import LoadingState from '../../components/feedback/LoadingState';

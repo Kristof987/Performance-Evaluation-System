@@ -1,5 +1,5 @@
 import AppLayout from '../layout/AppLayout';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import './hr-home.css';
 import { useNavigate } from 'react-router';
 

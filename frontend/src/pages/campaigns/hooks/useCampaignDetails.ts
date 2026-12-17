@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { useAppAuth } from '../../../auth/AppAuth';
+import { useAppAuth } from '../../../auth/useAppAuth';
 import { ApiAccessError } from '../../../auth/authenticated-api';
 import { errorMessage } from '../../../app/errors';
 import { useToast } from '../../../components/feedback/feedback-context';
 import type { Campaign, CampaignFormValues, UpdateCampaignField } from '../campaign.types';
-import type { CampaignFeedback } from '../components/CampaignValidationPanel';
+import type { CampaignFeedback } from '../campaign-feedback';
 import { areCampaignFormsEqual, emptyCampaignForm, getCampaignForm, getCampaignValidationError } from '../campaign.utils';
 import {
   fetchCampaign, fetchCampaignEvaluationMatrix, fetchCampaignEvaluationRules, fetchCampaignGroups, fetchCampaignSelfEvaluations,

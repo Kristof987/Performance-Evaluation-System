@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { useAppAuth } from '../../../auth/AppAuth';
+import { useAppAuth } from '../../../auth/useAppAuth';
 import { usePreferences } from '../preferences-context';
 import { defaultPreferences, type Preferences } from '../settings.api';
 import InlineMessage from '../../../components/feedback/InlineMessage';

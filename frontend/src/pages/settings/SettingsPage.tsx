@@ -1,7 +1,7 @@
 import { Navigate, useParams } from 'react-router';
 import { useApiResource } from '../../app/useApiResource';
 import AppLayout from '../layout/AppLayout';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import { useDemoAccount } from '../../auth/useDemoAccount';
 import { ApiAccessError } from '../../auth/authenticated-api';
 import SettingsNavigation from './SettingsNavigation';

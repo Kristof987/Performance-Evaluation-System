@@ -1,5 +1,5 @@
 import { Link, Navigate, useLocation } from 'react-router';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import { getAuthenticatedDashboardPath } from './sidebar-user';
 import AppLayout from './AppLayout';
 import { usePageTitle } from '../../app/usePageTitle';

@@ -3,7 +3,7 @@ import { useApiResource } from '../../app/useApiResource';
 import { useLocation, useNavigate } from 'react-router';
 import { Printer } from 'lucide-react';
 import AppLayout from '../layout/AppLayout';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import { hasTeamReportsOnly } from '../../app/access';
 import { ApiAccessError, type AccessTokenGetter } from '../../auth/authenticated-api';
 import { fetchReportCampaigns } from './api/reports.api';

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useApiResource } from '../../../app/useApiResource';
-import { useAppAuth } from '../../../auth/AppAuth';
+import { useAppAuth } from '../../../auth/useAppAuth';
 import { fetchReminderDefaults, saveReminderDefaults, type ReminderDefaults } from '../workspace.api';
 import SaveBar from './SaveBar';
 import { reminderDayLabel } from '../../completion-status/campaignEmails.api';

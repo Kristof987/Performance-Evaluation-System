@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import AppLayout from '../layout/AppLayout';
 import { formatUserName } from '../layout/sidebar-user';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import { usePageTitle } from '../../app/usePageTitle';
 import { ApiAccessError, ApiRequestError } from '../../auth/authenticated-api';
 import type { FormQuestion } from '../forms/forms.api';
@@ -78,7 +78,15 @@ function QuestionItem({ question, index, value, readOnly, submitAttempted, onCha
   </div>;
 }
 
+// Every questionnaire (and every signed-in user) gets a fresh page, so no answers carry over.
 export default function EmployeeQuestionnaire() {
+  const { id } = useParams();
+  const { state } = useAppAuth();
+  const userId = state.status === 'authenticated' ? state.user.id : undefined;
+  return <QuestionnairePage key={`${userId}:${id}`} />;
+}
+
+function QuestionnairePage() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -106,13 +114,6 @@ export default function EmployeeQuestionnaire() {
 
   useEffect(() => {
     const version = ++requestVersion.current;
-    setQuestionnaire(null);
-    setAnswers([]);
-    setError('');
-    setSaving(false);
-    setDirty(false);
-    setSaveState('idle');
-    setSubmitAttempted(false);
     if (userId === undefined || !getAccessToken || !Number.isSafeInteger(evaluationId) || evaluationId <= 0) return;
     const controller = new AbortController();
     fetchAssignedQuestionnaire(getAccessToken, userId, evaluationId, controller.signal)

@@ -1,6 +1,6 @@
 import { formatUserName } from '../../layout/sidebar-user';
 import type { AccountSettingsProfile } from '../settings.api';
-import { useAppAuth } from '../../../auth/AppAuth';
+import { useAppAuth } from '../../../auth/useAppAuth';
 import ProfilePhoto from './ProfilePhoto';
 
 function Field({ label, value }: { label: string; value: string }) {

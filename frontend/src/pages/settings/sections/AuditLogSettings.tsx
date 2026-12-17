@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useApiResource } from '../../../app/useApiResource';
-import { useAppAuth } from '../../../auth/AppAuth';
+import { useAppAuth } from '../../../auth/useAppAuth';
 import { useDates } from '../../../app/dates';
 import { fetchAuditLog, type AuditCategory } from '../workspace.api';
 import LoadError from '../../../components/feedback/LoadError';

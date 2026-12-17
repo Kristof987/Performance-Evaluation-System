@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import { fetchReportQuestions } from '../api/reports.api';
 import type { ReportQuestion, ReportQuestions } from '../types/reports.types';
 import type { AccessTokenGetter } from '../../../auth/authenticated-api';
-import { useAppAuth } from '../../../auth/AppAuth';
+import { useAppAuth } from '../../../auth/useAppAuth';
 import WrittenFeedbackList from './WrittenFeedbackList';
 import LoadError from '../../../components/feedback/LoadError';
 import LoadingState from '../../../components/feedback/LoadingState';

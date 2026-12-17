@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useAppAuth } from '../../../auth/AppAuth';
+import { useAppAuth } from '../../../auth/useAppAuth';
 import { ApiAccessError } from '../../../auth/authenticated-api';
 import { useApiResource } from '../../../app/useApiResource';
 import { fetchDashboard } from '../services/dashboardService';
