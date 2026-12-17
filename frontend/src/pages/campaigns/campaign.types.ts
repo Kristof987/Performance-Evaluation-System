@@ -221,7 +221,4 @@ export type CampaignFormValues = {
 };
 
 export type CampaignStatusFilter = 'All statuses' | 'Archived' | CampaignStatus;
-export type UpdateCampaignField = <K extends keyof CampaignFormValues>(
-  field: K,
-  value: CampaignFormValues[K],
-) => void;
+export type UpdateCampaignField = <K extends keyof CampaignFormValues>(field: K, value: CampaignFormValues[K]) => void;

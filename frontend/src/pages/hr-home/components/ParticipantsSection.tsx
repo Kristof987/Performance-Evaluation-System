@@ -19,9 +19,7 @@ function ParticipantRow({ participant }: ParticipantRowProps) {
         {participant.profile_image_url ? (
           <img src={mediaUrl(participant.profile_image_url) ?? undefined} alt={participant.name} />
         ) : (
-          <div className="user-initials">
-            {getUserInitials(participant.name)}
-          </div>
+          <div className="user-initials">{getUserInitials(participant.name)}</div>
         )}
       </div>
       <div className="participant-info">
@@ -30,9 +28,7 @@ function ParticipantRow({ participant }: ParticipantRowProps) {
       </div>
       <div className="participant-role">{participant.role_name}</div>
       <div className="participant-groups">{participant.groups.join(', ')}</div>
-      <div className="participant-evaluations-left">
-        {participant.evaluations_left}
-      </div>
+      <div className="participant-evaluations-left">{participant.evaluations_left}</div>
     </div>
   );
 }
@@ -48,16 +44,10 @@ type ParticipantsSectionProps = {
 
 function ParticipantsSection({ participants, onViewCompletionStatus }: ParticipantsSectionProps) {
   const [currentPage, setCurrentPage] = useState(0);
-  const totalPages = Math.max(
-    1,
-    Math.ceil(participants.length / PARTICIPANTS_PER_PAGE),
-  );
+  const totalPages = Math.max(1, Math.ceil(participants.length / PARTICIPANTS_PER_PAGE));
   const boundedPage = Math.min(currentPage, totalPages - 1);
   const pageStart = boundedPage * PARTICIPANTS_PER_PAGE;
-  const visibleParticipants = participants.slice(
-    pageStart,
-    pageStart + PARTICIPANTS_PER_PAGE,
-  );
+  const visibleParticipants = participants.slice(pageStart, pageStart + PARTICIPANTS_PER_PAGE);
   const emptyRowsCount = PARTICIPANTS_PER_PAGE - visibleParticipants.length;
   const hasPagination = totalPages > 1;
 
@@ -72,20 +62,14 @@ function ParticipantsSection({ participants, onViewCompletionStatus }: Participa
 
       <div className="card participants-table">
         <div className="participants-table-header">
-          <div className="participants-table-heading col-participant">
-            Employee
-          </div>
+          <div className="participants-table-heading col-participant">Employee</div>
           <div className="participants-table-heading col-role">Role</div>
           <div className="participants-table-heading col-groups">Groups</div>
-          <div className="participants-table-heading col-evaluations-left">
-            Evaluations left
-          </div>
+          <div className="participants-table-heading col-evaluations-left">Evaluations left</div>
         </div>
 
         {participants.length === 0 && (
-          <div className="forms-empty-state">
-            No participants are assigned to this campaign.
-          </div>
+          <div className="forms-empty-state">No participants are assigned to this campaign.</div>
         )}
 
         <div className="participants-table-body">
@@ -100,7 +84,12 @@ function ParticipantsSection({ participants, onViewCompletionStatus }: Participa
 
         {hasPagination && (
           <Pagination
-            pagination={{ page: boundedPage + 1, pages: totalPages, from: pageStart + 1, to: Math.min(pageStart + PARTICIPANTS_PER_PAGE, participants.length) }}
+            pagination={{
+              page: boundedPage + 1,
+              pages: totalPages,
+              from: pageStart + 1,
+              to: Math.min(pageStart + PARTICIPANTS_PER_PAGE, participants.length),
+            }}
             total={participants.length}
             noun="participants"
             onPageChange={(page) => setCurrentPage(page - 1)}

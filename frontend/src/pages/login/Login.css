@@ -59,7 +59,9 @@
   line-height: 1.5;
 }
 
-.login-auth0-action { min-height: 46px; }
+.login-auth0-action {
+  min-height: 46px;
+}
 
 .login-visual {
   display: flex;
@@ -89,19 +91,39 @@
 }
 
 @media (max-width: 1050px) {
-  .login-page { grid-template-columns: minmax(350px, 46%) minmax(0, 1fr); }
-  .login-panel { padding-inline: clamp(24px, 4vw, 48px); }
-  .login-visual { padding: clamp(32px, 5vw, 64px); }
-  .login-visual h2 { font-size: clamp(30px, 3.5vw, 42px); }
+  .login-page {
+    grid-template-columns: minmax(350px, 46%) minmax(0, 1fr);
+  }
+  .login-panel {
+    padding-inline: clamp(24px, 4vw, 48px);
+  }
+  .login-visual {
+    padding: clamp(32px, 5vw, 64px);
+  }
+  .login-visual h2 {
+    font-size: clamp(30px, 3.5vw, 42px);
+  }
 }
 
 @media (max-width: 740px) {
-  .login-page { grid-template-columns: minmax(0, 1fr); }
-  .login-panel { min-height: 100vh; min-height: 100dvh; padding: 28px clamp(20px, 6vw, 48px); }
-  .login-visual { display: none; }
+  .login-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .login-panel {
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 28px clamp(20px, 6vw, 48px);
+  }
+  .login-visual {
+    display: none;
+  }
 }
 
 @media (max-height: 660px) and (min-width: 741px) {
-  .login-content { margin-block: 24px; }
-  .login-intro { margin-bottom: 20px; }
+  .login-content {
+    margin-block: 24px;
+  }
+  .login-intro {
+    margin-bottom: 20px;
+  }
 }

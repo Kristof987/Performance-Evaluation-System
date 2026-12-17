@@ -46,7 +46,7 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
       SMTP_STARTTLS: "false"
-      SMTP_FROM: compass@localhost
+      SMTP_FROM: mirra@localhost
       SMTP_FROM_NAME: Mirra
       FRONTEND_URL: http://localhost:5173
       DEMO_ACCOUNT_EMAILS: ${DEMO_ACCOUNT_EMAILS:-}
@@ -70,7 +70,7 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
       SMTP_STARTTLS: "false"
-      SMTP_FROM: compass@localhost
+      SMTP_FROM: mirra@localhost
       SMTP_FROM_NAME: Mirra
       FRONTEND_URL: http://localhost:5173
       DEMO_ACCOUNT_EMAILS: ${DEMO_ACCOUNT_EMAILS:-}

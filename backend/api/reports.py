@@ -1,5 +1,3 @@
-"""Campaign reports: overview, sections, questions, groups, roles, employees and answers."""
-
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -19,8 +17,9 @@ router = APIRouter()
 
 
 @router.get("/reports/campaigns", response_model=list[schemas.ReportCampaignOption])
-def get_report_campaigns(db: Session = Depends(get_db),
-                         actor: models.User = Depends(require_permission("reports.read", "reports.read_team"))):
+def get_report_campaigns(
+    db: Session = Depends(get_db), actor: models.User = Depends(require_permission("reports.read", "reports.read_team"))
+):
     return reporting_service.list_report_campaigns(actor, db)
 
 
@@ -33,7 +32,9 @@ def get_campaign_report_dashboard(
     return report_dashboard_service.build_campaign_dashboard(campaign_id, actor, db)
 
 
-@router.get("/reports/campaigns/{campaign_id}/sections/{section_id}/questions", response_model=schemas.SectionQuestionsResponse)
+@router.get(
+    "/reports/campaigns/{campaign_id}/sections/{section_id}/questions", response_model=schemas.SectionQuestionsResponse
+)
 def get_campaign_section_questions(
     campaign_id: int,
     section_id: int,
@@ -44,10 +45,14 @@ def get_campaign_section_questions(
 ):
     selected = list(dict.fromkeys(int(value) for value in group_ids.split(",") if value))
     roles = list(dict.fromkeys(int(value) for value in role_ids.split(",") if value))
-    return report_dashboard_service.build_section_questions(campaign_id, section_id, selected, actor, db, role_ids=roles)
+    return report_dashboard_service.build_section_questions(
+        campaign_id, section_id, selected, actor, db, role_ids=roles
+    )
 
 
-@router.get("/reports/campaigns/{campaign_id}/rating-distribution", response_model=schemas.ReportRatingDistributionResponse)
+@router.get(
+    "/reports/campaigns/{campaign_id}/rating-distribution", response_model=schemas.ReportRatingDistributionResponse
+)
 def get_campaign_rating_distribution(
     campaign_id: int,
     db: Session = Depends(get_db),
@@ -69,11 +74,18 @@ def get_campaign_report_questions(
     # Team leads may explore the questions of an employee in a group they lead only.
     reporting_service.require_team_employee(campaign_id, employee_id, actor, db)
     return question_analytics_service.build_question_report(
-        campaign_id, actor, db, employee_id=employee_id, evaluation_type=evaluation_type,
+        campaign_id,
+        actor,
+        db,
+        employee_id=employee_id,
+        evaluation_type=evaluation_type,
     )
 
 
-@router.get("/reports/campaigns/{campaign_id}/written-feedback", response_model=schemas.ReportWrittenFeedbackResponse | schemas.ReportWrittenFeedbackIndexResponse)
+@router.get(
+    "/reports/campaigns/{campaign_id}/written-feedback",
+    response_model=schemas.ReportWrittenFeedbackResponse | schemas.ReportWrittenFeedbackIndexResponse,
+)
 def get_campaign_written_feedback(
     campaign_id: int,
     question_key: str | None = Query(default=None, pattern=r"^[0-9a-f]{64}$"),
@@ -86,8 +98,13 @@ def get_campaign_written_feedback(
     # HR sees every employee; a group leader the members of the groups they lead (see build_written_feedback).
     reporting_service.enter_report_scope(actor, db)
     return reporting_service.build_written_feedback(
-        campaign_id, question_key, evaluation_type, actor, db,
-        employee_id=employee_id, section_id=section_id,
+        campaign_id,
+        question_key,
+        evaluation_type,
+        actor,
+        db,
+        employee_id=employee_id,
+        section_id=section_id,
     )
 
 

@@ -1,11 +1,8 @@
-"""A provider-independent way to ask a language model for structured output.
+"""Asking a language model for structured output, the same way for every provider.
 
-The services describe what they need (instructions, the user message and a Pydantic schema);
-an adapter per provider turns that into the provider's own API call. Exactly one provider is
-active in a deployment, chosen by configuration, so evaluation data only ever goes to the
-provider the organization approved. A benchmark may run a single call with other settings
-through `override`, without touching that configuration.
+One provider is active per deployment, set in the configuration.
 """
+
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -20,14 +17,17 @@ JSON_MODES = ("schema", "object")
 
 
 class LLMError(Exception):
-    """A provider call failed in one of a few known ways.
+    """A failed model call. Never holds the provider's message, which may repeat the data sent."""
 
-    Never carries the provider's own message: it may echo the HR data that was sent.
-    `detail` only names the schema locations of invalid output, so a retry can be told what to fix.
-    """
-
-    CATEGORIES = ("not_configured", "invalid_configuration", "timeout", "rate_limited",
-                  "unavailable", "invalid_output", "refused")
+    CATEGORIES = (
+        "not_configured",
+        "invalid_configuration",
+        "timeout",
+        "rate_limited",
+        "unavailable",
+        "invalid_output",
+        "refused",
+    )
 
     def __init__(self, category: str, detail: list[str] | None = None):
         if category not in self.CATEGORIES:
@@ -73,13 +73,13 @@ class LLMProvider(Protocol):
     def sampling(self, temperature: float) -> dict[str, float]:
         """The sampling parameters this model accepts; recorded with each result."""
 
-    def generate_structured(self, *, instructions: list[str], user: str, schema: type[BaseModel],
-                            temperature: float, retries: int) -> StructuredResult:
+    def generate_structured(
+        self, *, instructions: list[str], user: str, schema: type[BaseModel], temperature: float, retries: int
+    ) -> StructuredResult:
         """Ask for one response that follows `schema`; raise LLMError on any failure."""
 
 
 def validated(schema: type[BaseModel], data) -> BaseModel:
-    """Every provider's answer is checked against our own schema, whatever the provider promised."""
     try:
         if isinstance(data, (str, bytes)):
             return schema.model_validate_json(data)
@@ -99,7 +99,6 @@ _override: ContextVar[LLMSettings | None] = ContextVar("llm_settings_override", 
 
 @contextmanager
 def override(settings: LLMSettings):
-    """Run the calls inside with these settings instead of the deployment's (used by the benchmark)."""
     token = _override.set(settings)
     try:
         yield
@@ -133,7 +132,6 @@ def _api_key(provider: str) -> str:
 
 
 def settings(model: str | None = None) -> LLMSettings:
-    """The deployment's settings; `model` (the workspace's choice) replaces the configured model."""
     active = _override.get()
     if active is not None:
         return active
@@ -151,7 +149,20 @@ def settings(model: str | None = None) -> LLMSettings:
         max_tokens = int(_env("AI_MAX_OUTPUT_TOKENS", "OPENAI_ANALYSIS_MAX_OUTPUT_TOKENS", default="2048"))
     except ValueError:
         raise LLMError("invalid_configuration") from None
-    if not math.isfinite(timeout) or not 5 <= timeout <= 120 or not 256 <= max_tokens <= 4096 or json_mode not in JSON_MODES:
+    if (
+        not math.isfinite(timeout)
+        or not 5 <= timeout <= 120
+        or not 256 <= max_tokens <= 4096
+        or json_mode not in JSON_MODES
+    ):
         raise LLMError("invalid_configuration")
-    return LLMSettings(provider=provider, model=chosen, api_key=key, base_url=base_url, timeout=timeout,
-                       max_output_tokens=max_tokens, json_mode=json_mode, reasoning_effort=reasoning_effort)
+    return LLMSettings(
+        provider=provider,
+        model=chosen,
+        api_key=key,
+        base_url=base_url,
+        timeout=timeout,
+        max_output_tokens=max_tokens,
+        json_mode=json_mode,
+        reasoning_effort=reasoning_effort,
+    )

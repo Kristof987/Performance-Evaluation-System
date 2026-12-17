@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import { defaultPreferences, fetchPreferences, patchPreferences, type Preferences } from './settings.api';
 import { applyTheme, cachedTheme } from './theme';
 import { PreferencesContext } from './preferences-context';
@@ -13,13 +13,15 @@ export default function PreferencesProvider({ children }: { children: ReactNode 
   const [failure, setFailure] = useState<{ owner: number; message: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const pendingSave = useRef<AbortController | null>(null);
-  const preferences = result?.owner === owner && result
-    ? result.preferences : { ...defaultPreferences, theme: cachedTheme() };
+  const preferences =
+    result?.owner === owner && result ? result.preferences : { ...defaultPreferences, theme: cachedTheme() };
   const error = failure?.owner === owner && failure ? failure.message : '';
   const loading = !!canRead && result?.owner !== owner && !error;
 
   useEffect(() => {
-    return () => { pendingSave.current?.abort(); };
+    return () => {
+      pendingSave.current?.abort();
+    };
   }, [owner]);
 
   useEffect(() => {
@@ -27,12 +29,17 @@ export default function PreferencesProvider({ children }: { children: ReactNode 
     const controller = new AbortController();
     fetchPreferences(getAccessToken, controller.signal)
       .then((preferences) => {
-        if (!controller.signal.aborted) { setResult({ owner, preferences }); setFailure(null); }
+        if (!controller.signal.aborted) {
+          setResult({ owner, preferences });
+          setFailure(null);
+        }
       })
       .catch((cause: unknown) => {
-        if (!controller.signal.aborted) setFailure({
-          owner, message: errorMessage(cause, 'Preferences could not be loaded.'),
-        });
+        if (!controller.signal.aborted)
+          setFailure({
+            owner,
+            message: errorMessage(cause, 'Preferences could not be loaded.'),
+          });
       });
     return () => controller.abort();
   }, [owner, canRead, getAccessToken, attempt]);
@@ -40,7 +47,9 @@ export default function PreferencesProvider({ children }: { children: ReactNode 
   useEffect(() => {
     applyTheme(preferences.theme);
     const media = window.matchMedia('(prefers-color-scheme: dark)');
-    function onChange() { if (preferences.theme === 'system') applyTheme('system'); }
+    function onChange() {
+      if (preferences.theme === 'system') applyTheme('system');
+    }
     media.addEventListener('change', onChange);
     return () => media.removeEventListener('change', onChange);
   }, [preferences.theme]);
@@ -68,7 +77,17 @@ export default function PreferencesProvider({ children }: { children: ReactNode 
     }
   }
 
-  return <PreferencesContext.Provider value={{
-    preferences, loading, error, retry: () => setAttempt((value) => value + 1), save,
-  }}>{children}</PreferencesContext.Provider>;
+  return (
+    <PreferencesContext.Provider
+      value={{
+        preferences,
+        loading,
+        error,
+        retry: () => setAttempt((value) => value + 1),
+        save,
+      }}
+    >
+      {children}
+    </PreferencesContext.Provider>
+  );
 }

@@ -121,7 +121,10 @@ function mapEmployee(employee: PeopleEmployeeResponse): Employee {
 }
 
 const SIGN_IN_LABELS: Record<NonNullable<PeopleEmployeeResponse['sign_in_status']>, SignInStatus> = {
-  active: 'Signed in', invited: 'Invited', failed: 'Invitation failed', not_invited: 'Not invited',
+  active: 'Signed in',
+  invited: 'Invited',
+  failed: 'Invitation failed',
+  not_invited: 'Not invited',
 };
 
 const INVITATION_ERRORS: Record<string, string> = {
@@ -135,16 +138,23 @@ const INVITATION_ERRORS: Record<string, string> = {
 };
 
 export function invitationErrorMessage(code: string | null) {
-  return code ? INVITATION_ERRORS[code] ?? 'The invitation could not be sent.' : 'The invitation could not be sent.';
+  return code ? (INVITATION_ERRORS[code] ?? 'The invitation could not be sent.') : 'The invitation could not be sent.';
 }
 
 export async function resendInvitation(getAccessToken: AccessTokenGetter, employeeId: number): Promise<Employee> {
-  return mapEmployee(await apiRequest<PeopleEmployeeResponse>(getAccessToken, `/people/employees/${employeeId}/invitation`,
-    { method: 'POST', fallback: 'The invitation could not be sent.' }));
+  return mapEmployee(
+    await apiRequest<PeopleEmployeeResponse>(getAccessToken, `/people/employees/${employeeId}/invitation`, {
+      method: 'POST',
+      fallback: 'The invitation could not be sent.',
+    }),
+  );
 }
 
 export async function fetchPeople(getAccessToken: AccessTokenGetter, signal: AbortSignal) {
-  const people = await apiRequest<PeopleResponse>(getAccessToken, '/people', { signal, fallback: 'People data could not be loaded.' });
+  const people = await apiRequest<PeopleResponse>(getAccessToken, '/people', {
+    signal,
+    fallback: 'People data could not be loaded.',
+  });
   return {
     employees: people.employees.map(mapEmployee),
     groups: people.groups.map(mapGroup),
@@ -162,31 +172,60 @@ export type CompanyRoleUsage = {
 };
 
 export function fetchCompanyRoles(getAccessToken: AccessTokenGetter) {
-  return apiRequest<CompanyRoleUsage[]>(getAccessToken, '/people/company-roles', { fallback: 'Company roles could not be loaded.' });
+  return apiRequest<CompanyRoleUsage[]>(getAccessToken, '/people/company-roles', {
+    fallback: 'Company roles could not be loaded.',
+  });
 }
 
-/** Deletes an unused role; a role that campaigns refer to is archived instead. */
 export function deleteCompanyRole(getAccessToken: AccessTokenGetter, roleId: number) {
-  return apiRequest<CompanyRoleUsage[]>(getAccessToken, `/people/company-roles/${roleId}`,
-    { method: 'DELETE', fallback: 'The company role could not be removed.' });
+  return apiRequest<CompanyRoleUsage[]>(getAccessToken, `/people/company-roles/${roleId}`, {
+    method: 'DELETE',
+    fallback: 'The company role could not be removed.',
+  });
 }
 
 export function updateEmployeeSystemRole(getAccessToken: AccessTokenGetter, employeeId: number, systemRoleId: number) {
-  return apiRequest<NamedOption>(getAccessToken, `/people/employees/${employeeId}/system-role`,
-    { method: 'PUT', json: { system_role_id: systemRoleId }, fallback: 'The system role could not be changed.' });
+  return apiRequest<NamedOption>(getAccessToken, `/people/employees/${employeeId}/system-role`, {
+    method: 'PUT',
+    json: { system_role_id: systemRoleId },
+    fallback: 'The system role could not be changed.',
+  });
 }
 
-const employeeBody = (form: EmployeeFormValues) => ({ name: form.name, role: form.role, email: form.email, group_ids: form.groupIds });
-const groupBody = (form: GroupFormValues) => ({ name: form.name, description: form.description || null, leader_ids: form.leaderIds });
+const employeeBody = (form: EmployeeFormValues) => ({
+  name: form.name,
+  role: form.role,
+  email: form.email,
+  group_ids: form.groupIds,
+});
+const groupBody = (form: GroupFormValues) => ({
+  name: form.name,
+  description: form.description || null,
+  leader_ids: form.leaderIds,
+});
 
 export async function createEmployee(getAccessToken: AccessTokenGetter, form: EmployeeFormValues): Promise<Employee> {
-  return mapEmployee(await apiRequest<PeopleEmployeeResponse>(getAccessToken, '/people/employees',
-    { method: 'POST', json: employeeBody(form), fallback: 'Employee could not be saved.' }));
+  return mapEmployee(
+    await apiRequest<PeopleEmployeeResponse>(getAccessToken, '/people/employees', {
+      method: 'POST',
+      json: employeeBody(form),
+      fallback: 'Employee could not be saved.',
+    }),
+  );
 }
 
-export async function updateEmployee(getAccessToken: AccessTokenGetter, id: number, form: EmployeeFormValues): Promise<Employee> {
-  return mapEmployee(await apiRequest<PeopleEmployeeResponse>(getAccessToken, `/people/employees/${id}`,
-    { method: 'PUT', json: employeeBody(form), fallback: 'Employee could not be updated.' }));
+export async function updateEmployee(
+  getAccessToken: AccessTokenGetter,
+  id: number,
+  form: EmployeeFormValues,
+): Promise<Employee> {
+  return mapEmployee(
+    await apiRequest<PeopleEmployeeResponse>(getAccessToken, `/people/employees/${id}`, {
+      method: 'PUT',
+      json: employeeBody(form),
+      fallback: 'Employee could not be updated.',
+    }),
+  );
 }
 
 function upload(file: File): RequestInit {
@@ -196,8 +235,15 @@ function upload(file: File): RequestInit {
 }
 
 export async function importEmployees(getAccessToken: AccessTokenGetter, file: File): Promise<EmployeeImportResult> {
-  const body = await apiRequest<{ created_count?: number; errors?: string[]; invitations_sent?: number; invitation_errors?: string[] } | null>(
-    getAccessToken, '/people/employees/import', { ...upload(file), fallback: 'Employees could not be imported.' });
+  const body = await apiRequest<{
+    created_count?: number;
+    errors?: string[];
+    invitations_sent?: number;
+    invitation_errors?: string[];
+  } | null>(getAccessToken, '/people/employees/import', {
+    ...upload(file),
+    fallback: 'Employees could not be imported.',
+  });
   return {
     createdCount: body?.created_count ?? 0,
     errors: body?.errors ?? [],
@@ -207,27 +253,61 @@ export async function importEmployees(getAccessToken: AccessTokenGetter, file: F
 }
 
 export async function createGroup(getAccessToken: AccessTokenGetter, form: GroupFormValues): Promise<Group> {
-  return mapGroup(await apiRequest<PeopleGroupResponse>(getAccessToken, '/people/groups',
-    { method: 'POST', json: groupBody(form), fallback: 'Group could not be saved.' }));
+  return mapGroup(
+    await apiRequest<PeopleGroupResponse>(getAccessToken, '/people/groups', {
+      method: 'POST',
+      json: groupBody(form),
+      fallback: 'Group could not be saved.',
+    }),
+  );
 }
 
-export async function updateGroup(getAccessToken: AccessTokenGetter, id: number, form: GroupFormValues): Promise<Group> {
-  return mapGroup(await apiRequest<PeopleGroupResponse>(getAccessToken, `/people/groups/${id}`,
-    { method: 'PUT', json: groupBody(form), fallback: 'Group could not be updated.' }));
+export async function updateGroup(
+  getAccessToken: AccessTokenGetter,
+  id: number,
+  form: GroupFormValues,
+): Promise<Group> {
+  return mapGroup(
+    await apiRequest<PeopleGroupResponse>(getAccessToken, `/people/groups/${id}`, {
+      method: 'PUT',
+      json: groupBody(form),
+      fallback: 'Group could not be updated.',
+    }),
+  );
 }
 
-export async function addGroupMember(getAccessToken: AccessTokenGetter, groupId: number, employeeId: number): Promise<Group> {
-  return mapGroup(await apiRequest<PeopleGroupResponse>(getAccessToken, `/people/groups/${groupId}/members`,
-    { method: 'POST', json: { employee_id: employeeId }, fallback: 'Employee could not be added to the group.' }));
+export async function addGroupMember(
+  getAccessToken: AccessTokenGetter,
+  groupId: number,
+  employeeId: number,
+): Promise<Group> {
+  return mapGroup(
+    await apiRequest<PeopleGroupResponse>(getAccessToken, `/people/groups/${groupId}/members`, {
+      method: 'POST',
+      json: { employee_id: employeeId },
+      fallback: 'Employee could not be added to the group.',
+    }),
+  );
 }
 
-export async function removeGroupMember(getAccessToken: AccessTokenGetter, groupId: number, employeeId: number): Promise<Group> {
-  return mapGroup(await apiRequest<PeopleGroupResponse>(getAccessToken, `/people/groups/${groupId}/members/${employeeId}`,
-    { method: 'DELETE', fallback: 'Employee could not be removed from the group.' }));
+export async function removeGroupMember(
+  getAccessToken: AccessTokenGetter,
+  groupId: number,
+  employeeId: number,
+): Promise<Group> {
+  return mapGroup(
+    await apiRequest<PeopleGroupResponse>(getAccessToken, `/people/groups/${groupId}/members/${employeeId}`, {
+      method: 'DELETE',
+      fallback: 'Employee could not be removed from the group.',
+    }),
+  );
 }
 
 export async function importGroups(getAccessToken: AccessTokenGetter, file: File): Promise<GroupImportResult> {
   const body = await apiRequest<{ created_count?: number; errors?: string[] } | null>(
-    getAccessToken, '/people/groups/import', { ...upload(file), fallback: 'Groups could not be imported.' });
+    getAccessToken,
+    '/people/groups/import',
+    { ...upload(file), fallback: 'Groups could not be imported.' },
+  );
   return { createdCount: body?.created_count ?? 0, errors: body?.errors ?? [] };
 }

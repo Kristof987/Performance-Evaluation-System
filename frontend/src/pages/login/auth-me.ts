@@ -9,9 +9,7 @@ export type AuthMe = {
   permissions: string[];
   is_active: boolean;
   ai_enabled?: boolean;
-  /** Business time zone; every date and time is shown in it. */
   timezone?: string;
-  /** A shared demo login: AI generation, email, Excel imports and workspace changes are turned off. */
   demo_account?: boolean;
   employee: {
     id: number;
@@ -35,5 +33,5 @@ export async function fetchAuthMe(
   if (response.status === 401) return { status: 'unlinked' };
   if (response.status === 403) return { status: 'forbidden' };
   if (!response.ok) throw new Error('Could not check the Mirra account');
-  return { status: 'linked', user: await response.json() as AuthMe };
+  return { status: 'linked', user: (await response.json()) as AuthMe };
 }

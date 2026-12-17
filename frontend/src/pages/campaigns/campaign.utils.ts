@@ -1,8 +1,4 @@
-import type {
-  Campaign,
-  CampaignResponse,
-  CampaignFormValues,
-} from './campaign.types';
+import type { Campaign, CampaignResponse, CampaignFormValues } from './campaign.types';
 import { defaultDateSettings, formatDateTime } from '../../app/dates';
 import { errorMessage } from '../../app/errors';
 export const emptyCampaignForm: CampaignFormValues = {
@@ -15,8 +11,13 @@ export const emptyCampaignForm: CampaignFormValues = {
 
 const zone = 'Europe/Budapest';
 const localParts = new Intl.DateTimeFormat('en-CA', {
-  timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
-  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  timeZone: zone,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
 });
 
 export function budapestLocal(instant: string): string {
@@ -38,7 +39,11 @@ export function budapestInstant(local: string): string {
     if (budapestLocal(candidate) === local) matches.add(candidate);
   }
   if (matches.size !== 1) {
-    throw new Error(matches.size ? 'This Budapest time occurs twice during the daylight-saving change. Choose a different time.' : 'This Budapest time does not exist during the daylight-saving change. Choose a different time.');
+    throw new Error(
+      matches.size
+        ? 'This Budapest time occurs twice during the daylight-saving change. Choose a different time.'
+        : 'This Budapest time does not exist during the daylight-saving change. Choose a different time.',
+    );
   }
   return [...matches][0];
 }
@@ -95,25 +100,26 @@ export function getCampaignForm(campaign: Campaign): CampaignFormValues {
   };
 }
 
-export function getCampaignValidationError(
-  form: CampaignFormValues,
-  campaign: Campaign,
-) {
+export function getCampaignValidationError(form: CampaignFormValues, campaign: Campaign) {
   const error = validateCampaignTimes(form);
-  if (error && (form.startLocal !== budapestLocal(campaign.startAt) ||
-      form.endLocal !== (campaign.endAt ? budapestLocal(campaign.endAt) : ''))) return error;
-  if ((campaign.status !== 'draft' && campaign.status !== 'scheduled') &&
-      (form.startLocal !== budapestLocal(campaign.startAt) ||
-       form.endLocal !== (campaign.endAt ? budapestLocal(campaign.endAt) : ''))) {
+  if (
+    error &&
+    (form.startLocal !== budapestLocal(campaign.startAt) ||
+      form.endLocal !== (campaign.endAt ? budapestLocal(campaign.endAt) : ''))
+  )
+    return error;
+  if (
+    campaign.status !== 'draft' &&
+    campaign.status !== 'scheduled' &&
+    (form.startLocal !== budapestLocal(campaign.startAt) ||
+      form.endLocal !== (campaign.endAt ? budapestLocal(campaign.endAt) : ''))
+  ) {
     return 'Dates can only be changed on draft or scheduled campaigns.';
   }
   return '';
 }
 
-export function areCampaignFormsEqual(
-  left: CampaignFormValues,
-  right: CampaignFormValues,
-) {
+export function areCampaignFormsEqual(left: CampaignFormValues, right: CampaignFormValues) {
   return (
     left.name === right.name &&
     left.description === right.description &&

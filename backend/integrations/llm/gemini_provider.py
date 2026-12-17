@@ -1,4 +1,3 @@
-"""Google Gemini through the google-genai SDK, with a JSON schema for the response."""
 import logging
 import time
 
@@ -18,7 +17,6 @@ _CONFIGURATION_CODES = frozenset({400, 401, 403, 404})
 
 
 def serving_schema(schema: object) -> object:
-    """The response schema without length and count limits, at every level."""
     if isinstance(schema, dict):
         return {key: serving_schema(value) for key, value in schema.items() if key not in _SIZE_LIMITS}
     if isinstance(schema, list):
@@ -38,9 +36,13 @@ class GeminiProvider:
     def generate_structured(self, *, instructions, user, schema, temperature, retries) -> StructuredResult:
         started = time.monotonic()
         try:
-            client = genai.Client(api_key=self.settings.api_key, http_options=types.HttpOptions(
-                timeout=int(self.settings.timeout * 1000),
-                retry_options=types.HttpRetryOptions(attempts=retries + 1)))
+            client = genai.Client(
+                api_key=self.settings.api_key,
+                http_options=types.HttpOptions(
+                    timeout=int(self.settings.timeout * 1000),
+                    retry_options=types.HttpRetryOptions(attempts=retries + 1),
+                ),
+            )
             response = client.models.generate_content(
                 model=self.settings.model,
                 contents=user,
@@ -54,8 +56,12 @@ class GeminiProvider:
             )
         except errors.APIError as error:
             # Only the code and status name are logged: the message may echo the evaluation data sent.
-            logger.warning("Gemini request failed: code=%s status=%s model=%s",
-                           error.code, getattr(error, "status", None), self.settings.model)
+            logger.warning(
+                "Gemini request failed: code=%s status=%s model=%s",
+                error.code,
+                getattr(error, "status", None),
+                self.settings.model,
+            )
             if error.code == 429:
                 raise LLMError("rate_limited") from None
             if error.code in _CONFIGURATION_CODES:
@@ -75,9 +81,12 @@ class GeminiProvider:
             raise LLMError("refused")
         usage = response.usage_metadata
         return StructuredResult(
-            parsed=validated(schema, text), provider=self.name, model=self.settings.model,
+            parsed=validated(schema, text),
+            provider=self.name,
+            model=self.settings.model,
             input_tokens=getattr(usage, "prompt_token_count", 0) or 0,
             # Thinking tokens are billed as output, so they count toward the cost.
-            output_tokens=(getattr(usage, "candidates_token_count", 0) or 0) + (getattr(usage, "thoughts_token_count", 0) or 0),
+            output_tokens=(getattr(usage, "candidates_token_count", 0) or 0)
+            + (getattr(usage, "thoughts_token_count", 0) or 0),
             latency_ms=round((time.monotonic() - started) * 1000),
         )

@@ -1,5 +1,3 @@
-"""The HR home page: campaign overview, participants, deadlines and upcoming reviews."""
-
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -12,6 +10,9 @@ router = APIRouter()
 
 
 @router.get("/dashboard", response_model=schemas.DashboardResponse)
-def get_dashboard(campaign_id: int | None = Query(default=None), db: Session = Depends(get_db),
-                  _reader: models.User = Depends(require_permission("campaigns.read"))):
+def get_dashboard(
+    campaign_id: int | None = Query(default=None),
+    db: Session = Depends(get_db),
+    _reader: models.User = Depends(require_permission("campaigns.read")),
+):
     return dashboard_service.get_dashboard(campaign_id=campaign_id, db=db)

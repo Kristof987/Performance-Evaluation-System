@@ -1,9 +1,4 @@
-"""Campaign lifecycle domain logic for authenticated campaign transitions.
-
-Callers must supply a non-committing configuration validator and issuance function
-when activating a campaign. Keep the session open and commit only after this
-function succeeds. Row locking serializes competing transitions for one campaign.
-"""
+"""Campaign status changes. The campaign row is locked, so two changes cannot run at once."""
 
 from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
@@ -35,9 +30,14 @@ ALLOWED_TRANSITIONS = {
 REPORTABLE_STATUSES = (CampaignStatus.REVIEW, CampaignStatus.CLOSED)
 
 
-def validate_date_edit(campaign: Campaign, start: datetime, end: datetime | None, *, now: datetime,
-                       configuration_errors: Callable[[], Sequence[str]]) -> None:
-    """Validate date edits (already ordered by the caller): any date before activation, only a later deadline while active."""
+def validate_date_edit(
+    campaign: Campaign,
+    start: datetime,
+    end: datetime | None,
+    *,
+    now: datetime,
+    configuration_errors: Callable[[], Sequence[str]],
+) -> None:
     status = CampaignStatus(campaign.status)
     if status == CampaignStatus.ACTIVE:
         # Review ends filling for good, so a later deadline is how HR gives people more time.
@@ -63,23 +63,27 @@ def validate_date_edit(campaign: Campaign, start: datetime, end: datetime | None
 
 
 def reporting_allowed(campaign: Campaign) -> bool:
-    """Result availability is separate from reports.read and privacy suppression."""
     return CampaignStatus(campaign.status) in REPORTABLE_STATUSES
 
 
-def record_snapshot_issuance(db: Session, campaign: Campaign, count: int,
-                             *, actor_user_id: int | None = None) -> None:
+def record_snapshot_issuance(db: Session, campaign: Campaign, count: int, *, actor_user_id: int | None = None) -> None:
     if count <= 0:
         return
-    db.add(CampaignOperationAudit(
-        campaign_id=campaign.id, category="snapshot_issuance", actor_user_id=actor_user_id,
-        is_automatic=actor_user_id is None, occurred_at=datetime.now(timezone.utc),
-        previous_status=campaign.status, resulting_status=campaign.status, issued_count=count,
-    ))
+    db.add(
+        CampaignOperationAudit(
+            campaign_id=campaign.id,
+            category="snapshot_issuance",
+            actor_user_id=actor_user_id,
+            is_automatic=actor_user_id is None,
+            occurred_at=datetime.now(timezone.utc),
+            previous_status=campaign.status,
+            resulting_status=campaign.status,
+            issued_count=count,
+        )
+    )
 
 
 def status_of(filled_form: FilledForm) -> str:
-    """Submitted once it has a finish date; in progress once answers are saved; otherwise not started."""
     if filled_form.finish_date is not None:
         return "completed"
     return "in_progress" if filled_form.answers else "not_started"
@@ -90,15 +94,20 @@ def is_overdue(form: FilledForm, campaign: Campaign, *, now: datetime) -> bool:
         form.finish_date is None
         and campaign.end_date is not None
         and now >= campaign.end_date
-        and CampaignStatus(campaign.status) in {
-            CampaignStatus.ACTIVE, CampaignStatus.PAUSED, CampaignStatus.REVIEW, CampaignStatus.CLOSED,
+        and CampaignStatus(campaign.status)
+        in {
+            CampaignStatus.ACTIVE,
+            CampaignStatus.PAUSED,
+            CampaignStatus.REVIEW,
+            CampaignStatus.CLOSED,
         }
     )
 
 
 def resume_target(campaign: Campaign, now: datetime) -> CampaignStatus:
-    """A paused campaign returns where it was, except that a passed deadline ends filling."""
-    if campaign.paused_from_status == CampaignStatus.REVIEW.value or (campaign.end_date is not None and now >= campaign.end_date):
+    if campaign.paused_from_status == CampaignStatus.REVIEW.value or (
+        campaign.end_date is not None and now >= campaign.end_date
+    ):
         return CampaignStatus.REVIEW
     return CampaignStatus.ACTIVE
 
@@ -114,11 +123,9 @@ def transition_campaign(
     validate_configuration: Callable[[Campaign, Session], Sequence[str]] | None = None,
     issue_snapshots: Callable[[Campaign, Session], Sequence[str]] | None = None,
 ) -> Campaign:
-    """Lock and flush a transition/history atomically; never commits the caller's transaction.
+    """Change the status and record it; the caller commits.
 
-    Scheduling and activation need validate_configuration, activation also issue_snapshots (the
-    lifecycle worker). Issuance must be idempotent and must not commit; a failure rolls back the
-    nested transaction, including snapshots written during the attempt.
+    Activation also issues the questionnaires. If that fails, nothing from the attempt is kept.
     """
     target = CampaignStatus(target)
     campaign = db.query(Campaign).filter(Campaign.id == campaign_id).populate_existing().with_for_update().one_or_none()
@@ -156,16 +163,23 @@ def transition_campaign(
         campaign.lifecycle_retry_at = None
         campaign.lifecycle_attempts = 0
         campaign.last_transition_at = now
-        db.add(CampaignLifecycleHistory(
-            campaign_id=campaign.id, previous_status=current.value, new_status=target.value,
-            transitioned_at=now, actor_user_id=actor_user_id, is_automatic=automatic,
-        ))
+        db.add(
+            CampaignLifecycleHistory(
+                campaign_id=campaign.id,
+                previous_status=current.value,
+                new_status=target.value,
+                transitioned_at=now,
+                actor_user_id=actor_user_id,
+                is_automatic=automatic,
+            )
+        )
         db.flush()
     return campaign
 
 
-def set_campaign_archived(db: Session, campaign_id: int, archived: bool, *, actor_user_id: int, now: datetime) -> Campaign:
-    """Archiving is orthogonal to lifecycle; callers own the transaction."""
+def set_campaign_archived(
+    db: Session, campaign_id: int, archived: bool, *, actor_user_id: int, now: datetime
+) -> Campaign:
     campaign = db.query(Campaign).filter(Campaign.id == campaign_id).populate_existing().with_for_update().one_or_none()
     if campaign is None:
         raise CampaignLifecycleError("Campaign not found")
@@ -178,8 +192,14 @@ def set_campaign_archived(db: Session, campaign_id: int, archived: bool, *, acto
         campaign.archived_at, campaign.archived_by = now, actor_user_id
     else:
         campaign.unarchived_at, campaign.unarchived_by = now, actor_user_id
-    db.add(CampaignArchiveEvent(campaign_id=campaign.id, action="archive" if archived else "unarchive",
-                                occurred_at=now, actor_user_id=actor_user_id))
+    db.add(
+        CampaignArchiveEvent(
+            campaign_id=campaign.id,
+            action="archive" if archived else "unarchive",
+            occurred_at=now,
+            actor_user_id=actor_user_id,
+        )
+    )
     db.flush()
     return campaign
 

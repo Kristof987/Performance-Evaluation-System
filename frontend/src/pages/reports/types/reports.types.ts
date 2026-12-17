@@ -62,12 +62,32 @@ export type ReportSectionScore = {
 export type GroupReportDetail = {
   campaign: ReportCampaignOption;
   group: { id: number; name: string; description: string | null };
-  kpis: { employees: number; completed_evaluations: number; completion_rate: number | null; reportable_sections: number; overall_peer_score: number | null };
+  kpis: {
+    employees: number;
+    completed_evaluations: number;
+    completion_rate: number | null;
+    reportable_sections: number;
+    overall_peer_score: number | null;
+  };
   sections: ReportSectionScore[];
-  roles: Array<{ role_id: number; role_name: string; employee_count: number; average_score: number | null; score_availability: 'available' | 'no_data' | 'suppressed' }>;
-  employees: Array<{ employee_id: number; employee_name: string; role_name: string; reviews_received: number; reviews_assigned?: number; completed_self_evaluation: boolean; peer_score?: number | null; score_availability?: ScoreAvailability }>;
+  roles: Array<{
+    role_id: number;
+    role_name: string;
+    employee_count: number;
+    average_score: number | null;
+    score_availability: 'available' | 'no_data' | 'suppressed';
+  }>;
+  employees: Array<{
+    employee_id: number;
+    employee_name: string;
+    role_name: string;
+    reviews_received: number;
+    reviews_assigned?: number;
+    completed_self_evaluation: boolean;
+    peer_score?: number | null;
+    score_availability?: ScoreAvailability;
+  }>;
 };
-
 
 export type EmployeeSelfEvaluationSummary = {
   status: string;
@@ -126,16 +146,35 @@ export type EmployeeReportSection = {
 export type EmployeeHistorySeries = {
   section_id: number | null;
   section_name: string;
-  points: Array<{ campaign_id: number; campaign_name: string; campaign_start_date: string; average_score: number; evaluator_count: number; reportable_sections: number }>;
+  points: Array<{
+    campaign_id: number;
+    campaign_name: string;
+    campaign_start_date: string;
+    average_score: number;
+    evaluator_count: number;
+    reportable_sections: number;
+  }>;
 };
 
 export type EmployeeReportDetail = {
   campaign: ReportCampaignOption;
   employee: { id: number; name: string; email: string | null; company_role: string; groups: string[] };
-  kpis: { peer_reviews_assigned: number; reportable_sections: number; overall_peer_score: number | null; overall_self_score: number | null };
+  kpis: {
+    peer_reviews_assigned: number;
+    reportable_sections: number;
+    overall_peer_score: number | null;
+    overall_self_score: number | null;
+  };
   sections: EmployeeReportSection[];
   section_availability: 'no_assignments' | 'not_submitted' | 'no_sections' | 'no_ratings' | 'suppressed' | 'available';
-  coverage: { peer_assigned: number; peer_completed: number; peer_outstanding: number; distinct_peer_evaluators: number | null; self_evaluation: EmployeeSelfEvaluationSummary; campaign_end_date: string | null };
+  coverage: {
+    peer_assigned: number;
+    peer_completed: number;
+    peer_outstanding: number;
+    distinct_peer_evaluators: number | null;
+    self_evaluation: EmployeeSelfEvaluationSummary;
+    campaign_end_date: string | null;
+  };
   history: EmployeeHistorySeries[];
   previous_campaign: ReportCampaignOption | null;
   previous: { overall_peer_score: number | null; sections: Record<string, number | null> } | null;
@@ -169,21 +208,31 @@ export type DashboardTrendPoint = {
   roles: Record<string, number | null>;
   role_sections: Record<string, Record<string, number | null>>;
 };
-/** How evaluators in one company role rate their colleagues, for calibration. */
 export type CampaignDashboard = {
   campaign: ReportCampaignOption;
   previous_campaign: ReportCampaignOption | null;
-  completion: { completed_evaluations: number; total_evaluations: number; rate: number | null; previous_rate: number | null };
+  completion: {
+    completed_evaluations: number;
+    total_evaluations: number;
+    rate: number | null;
+    previous_rate: number | null;
+  };
   overall: DashboardDeltaScore;
   sections: Array<DashboardDeltaScore & { id: number; name: string }>;
   groups: DashboardGroup[];
-  /** Group leaders only: the whole campaign as a reference next to the groups they lead. */
-  benchmark?: { overall: { score: number | null; availability: ScoreAvailability }; sections: Record<string, { score: number | null; availability: ScoreAvailability }> } | null;
-  /** Evaluated employees' company roles, in the same shape as groups. */
+  benchmark?: {
+    overall: { score: number | null; availability: ScoreAvailability };
+    sections: Record<string, { score: number | null; availability: ScoreAvailability }>;
+  } | null;
   roles: DashboardGroup[];
   trend: DashboardTrendPoint[];
 };
-export type SectionQuestionCell = { availability: ScoreAvailability; response_count: number | null; average: number | null; distribution?: Array<{ label: string; count: number; percentage: number }> | null };
+export type SectionQuestionCell = {
+  availability: ScoreAvailability;
+  response_count: number | null;
+  average: number | null;
+  distribution?: Array<{ label: string; count: number; percentage: number }> | null;
+};
 export type SectionQuestion = SectionQuestionCell & {
   key: string;
   text: string;
@@ -200,14 +249,47 @@ export type SectionQuestions = {
   campaign: ReportCampaignOption;
   previous_campaign: ReportCampaignOption | null;
   section: { id: number; name: string };
-  /** Whether the compared cohorts in `groups` are groups or roles. */
   dimension?: 'groups' | 'roles';
   groups: Array<{ id: number; name: string }>;
   questions: SectionQuestion[];
 };
 
-export type AnswersIndexEmployee = { employee_id: number; employee_name: string; self_assigned: boolean; self_submitted: boolean; peer_assigned: number; peer_submitted: number };
+export type AnswersIndexEmployee = {
+  employee_id: number;
+  employee_name: string;
+  self_assigned: boolean;
+  self_submitted: boolean;
+  peer_assigned: number;
+  peer_submitted: number;
+};
 export type AnswersIndex = { campaign_id: number; min_peer_reviewers: number; employees: AnswersIndexEmployee[] };
-export type SubmittedAnswer = { question_id: string; text: string; type: string; required: boolean; answered: boolean; rating: number | null; rating_label?: string | null; scale_min: number | null; scale_max: number | null; choices: string[]; text_answer: string | null };
-export type SubmittedQuestionnaire = { label: string; kind: 'self' | 'peer'; form_name: string; sections: Array<{ section_id: number | null; section_name: string; answers: SubmittedAnswer[] }> };
-export type EmployeeAnswers = { campaign_id: number; employee: { id: number; name: string }; min_peer_reviewers: number; self_assigned: boolean; self_submitted: boolean; peer_assigned: number; peer_submitted: number; peer_availability: 'available' | 'no_data' | 'suppressed'; questionnaires: SubmittedQuestionnaire[] };
+export type SubmittedAnswer = {
+  question_id: string;
+  text: string;
+  type: string;
+  required: boolean;
+  answered: boolean;
+  rating: number | null;
+  rating_label?: string | null;
+  scale_min: number | null;
+  scale_max: number | null;
+  choices: string[];
+  text_answer: string | null;
+};
+export type SubmittedQuestionnaire = {
+  label: string;
+  kind: 'self' | 'peer';
+  form_name: string;
+  sections: Array<{ section_id: number | null; section_name: string; answers: SubmittedAnswer[] }>;
+};
+export type EmployeeAnswers = {
+  campaign_id: number;
+  employee: { id: number; name: string };
+  min_peer_reviewers: number;
+  self_assigned: boolean;
+  self_submitted: boolean;
+  peer_assigned: number;
+  peer_submitted: number;
+  peer_availability: 'available' | 'no_data' | 'suppressed';
+  questionnaires: SubmittedQuestionnaire[];
+};

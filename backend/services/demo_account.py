@@ -16,6 +16,7 @@ those it created itself. Leave the variable empty to show every campaign.
 
 The checks run on the server, so they hold whatever the browser sends.
 """
+
 import os
 
 from fastapi import HTTPException
@@ -55,7 +56,6 @@ _SCOPE_KEY = "demo_campaign_scope"
 
 
 def visible_campaign_ids() -> set[int] | None:
-    """The campaigns shown to demo accounts besides their own; None means no limit is configured."""
     raw = os.getenv("DEMO_VISIBLE_CAMPAIGN_IDS", "").strip()
     if not raw:
         return None

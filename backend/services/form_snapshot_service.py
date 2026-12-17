@@ -7,7 +7,6 @@ import models
 
 
 def create_form_snapshot(form: models.Form, db: Session) -> dict[str, Any]:
-    """Freeze a validated form for issuing, with each Section's name at that moment."""
     questions = deepcopy(form.questions)
     for block in questions:
         if block["type"] == "section":
@@ -26,7 +25,6 @@ def create_form_snapshot(form: models.Form, db: Session) -> dict[str, Any]:
 
 
 def iter_snapshot_questions(structure: list[dict[str, Any]]):
-    """Traverse validated blocks in display order without discarding their grouping."""
     for item in structure:
         if item["type"] == "section":
             yield from item["questions"]

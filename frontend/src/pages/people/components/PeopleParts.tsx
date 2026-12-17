@@ -2,11 +2,24 @@ import { useRef, type ReactNode } from 'react';
 import InlineMessage from '../../../components/feedback/InlineMessage';
 import { useDialog } from '../../../components/useDialog';
 import { importFileProblem } from '../import-file';
+import { SIGN_IN_BADGES } from '../people-utils';
+import type { Employee } from '../people.api';
 
 export type PeopleTab = 'employees' | 'groups';
+
+export function SignInBadge({ employee }: { employee: Employee }) {
+  return <span className={`badge ${SIGN_IN_BADGES[employee.signIn]} people-status`}>{employee.signIn}</span>;
+}
 export type PeopleMetric = { label: string; value: ReactNode; context: ReactNode };
 
-export function PeopleHeader({ activeTab, onAddEmployee, onAddGroup, canAddEmployee, canAddGroup, onManageRoles }: {
+export function PeopleHeader({
+  activeTab,
+  onAddEmployee,
+  onAddGroup,
+  canAddEmployee,
+  canAddGroup,
+  onManageRoles,
+}: {
   activeTab: PeopleTab;
   onAddEmployee: () => void;
   onAddGroup: () => void;
@@ -22,9 +35,20 @@ export function PeopleHeader({ activeTab, onAddEmployee, onAddGroup, canAddEmplo
         <p>Manage employees and groups in your organization.</p>
       </div>
       <div className="people-header-actions">
-        {employees && onManageRoles && <button className="btn btn-secondary people-button" type="button" onClick={onManageRoles}>Company roles</button>}
-        {(employees ? canAddEmployee : canAddGroup) && <button className="btn btn-primary people-button" type="button"
-          onClick={employees ? onAddEmployee : onAddGroup}>{employees ? 'Add employee' : 'Add group'}</button>}
+        {employees && onManageRoles && (
+          <button className="btn btn-secondary people-button" type="button" onClick={onManageRoles}>
+            Company roles
+          </button>
+        )}
+        {(employees ? canAddEmployee : canAddGroup) && (
+          <button
+            className="btn btn-primary people-button"
+            type="button"
+            onClick={employees ? onAddEmployee : onAddGroup}
+          >
+            {employees ? 'Add employee' : 'Add group'}
+          </button>
+        )}
       </div>
     </section>
   );
@@ -33,8 +57,16 @@ export function PeopleHeader({ activeTab, onAddEmployee, onAddGroup, canAddEmplo
 export function PeopleTabs({ activeTab, onChange }: { activeTab: PeopleTab; onChange: (tab: PeopleTab) => void }) {
   return (
     <div className="tabs people-tabs" aria-label="People views">
-      {(['employees', 'groups'] as const).map((tab) => <button key={tab} className={`tab${activeTab === tab ? ' active' : ''}`} type="button"
-        onClick={() => onChange(tab)}>{tab === 'employees' ? 'Employees' : 'Groups'}</button>)}
+      {(['employees', 'groups'] as const).map((tab) => (
+        <button
+          key={tab}
+          className={`tab${activeTab === tab ? ' active' : ''}`}
+          type="button"
+          onClick={() => onChange(tab)}
+        >
+          {tab === 'employees' ? 'Employees' : 'Groups'}
+        </button>
+      ))}
     </div>
   );
 }
@@ -53,8 +85,13 @@ export function PeopleMetrics({ metrics, label }: { metrics: PeopleMetric[]; lab
   );
 }
 
-/** Side panel with an employee's or a group's details. */
-export function DetailDrawer({ isOpen, title, titleId, onClose, children }: {
+export function DetailDrawer({
+  isOpen,
+  title,
+  titleId,
+  onClose,
+  children,
+}: {
   isOpen: boolean;
   title: string;
   titleId: string;
@@ -65,11 +102,18 @@ export function DetailDrawer({ isOpen, title, titleId, onClose, children }: {
   useDialog(drawerRef, onClose, isOpen);
   if (!isOpen) return null;
   return (
-    <div className="people-drawer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div
+      className="people-drawer-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
       <aside className="people-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={drawerRef}>
         <div className="people-drawer-head">
           <h2 id={titleId}>{title}</h2>
-          <button className="close" type="button" onClick={onClose} aria-label="Close details">×</button>
+          <button className="close" type="button" onClick={onClose} aria-label="Close details">
+            ×
+          </button>
         </div>
         <div className="people-drawer-body">{children}</div>
       </aside>
@@ -81,8 +125,20 @@ export function FieldError({ message }: { message?: string }) {
   return message ? <span className="people-field-error">{message}</span> : null;
 }
 
-/** Excel upload step of the add-employee and add-group dialogs. */
-export function ImportPanel({ title, description, file, message, errors, templateUrl, templateName, uploadLabel, uploadingLabel, isUploading, onFileChange, onUpload }: {
+export function ImportPanel({
+  title,
+  description,
+  file,
+  message,
+  errors,
+  templateUrl,
+  templateName,
+  uploadLabel,
+  uploadingLabel,
+  isUploading,
+  onFileChange,
+  onUpload,
+}: {
   title: string;
   description: string;
   file: File | null;
@@ -111,12 +167,25 @@ export function ImportPanel({ title, description, file, message, errors, templat
       {(message !== '' || errors.length > 0) && (
         <InlineMessage tone="error">
           {message !== '' && <p>{message}</p>}
-          {errors.length > 0 && <ul>{errors.map((error) => <li key={error}>{error}</li>)}</ul>}
+          {errors.length > 0 && (
+            <ul>
+              {errors.map((error) => (
+                <li key={error}>{error}</li>
+              ))}
+            </ul>
+          )}
         </InlineMessage>
       )}
       <div className="modal-actions">
-        <a className="btn btn-secondary people-button" href={templateUrl} download={templateName}>Download template</a>
-        <button className="btn btn-primary people-button" type="button" onClick={onUpload} disabled={isUploading || file === null || fileProblem !== ''}>
+        <a className="btn btn-secondary people-button" href={templateUrl} download={templateName}>
+          Download template
+        </a>
+        <button
+          className="btn btn-primary people-button"
+          type="button"
+          onClick={onUpload}
+          disabled={isUploading || file === null || fileProblem !== ''}
+        >
           {isUploading ? uploadingLabel : uploadLabel}
         </button>
       </div>

@@ -31,4 +31,3 @@ export function formatStartsIn(value: string, today: string): string {
   if (days === 0) return 'Starts today';
   return 'Already started';
 }
-

@@ -28,16 +28,14 @@ export function Campaigns() {
         <div className="campaign-heading">
           <div>
             <h1>Campaigns</h1>
-             <p>Create and manage performance review campaigns.</p>
+            <p>Create and manage performance review campaigns.</p>
           </div>
           <div className="campaign-heading-actions">
-            {state.canManageCampaigns && <button
-              className="btn btn-primary"
-              type="button"
-              onClick={state.openCreate}
-            >
-               Create draft
-            </button>}
+            {state.canManageCampaigns && (
+              <button className="btn btn-primary" type="button" onClick={state.openCreate}>
+                Create draft
+              </button>
+            )}
           </div>
         </div>
         <CampaignStats campaignList={state.summaryCampaigns} archived={state.statusFilter === 'Archived'} />

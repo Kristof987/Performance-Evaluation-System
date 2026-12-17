@@ -5,7 +5,7 @@ import { getAuthenticatedDashboardPath } from '../layout/sidebar-user';
 import { AUTH0_CONFIGURED } from '../../config';
 import Auth0SignIn from './Auth0SignIn';
 import { safeReturnPath } from '../../auth/return-path';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import './Login.css';
 import InlineMessage from '../../components/feedback/InlineMessage';
 import LoadingState from '../../components/feedback/LoadingState';
@@ -28,9 +28,14 @@ function Login() {
         <div className="login-content">
           <h1>Welcome back</h1>
           <p className="login-intro">Sign in to your Mirra workspace.</p>
-          {AUTH0_CONFIGURED
-            ? <Auth0SignIn />
-            : <InlineMessage tone="error">Sign-in is unavailable: Auth0 is not configured. Set the VITE_AUTH0_DOMAIN, VITE_AUTH0_CLIENT_ID and VITE_AUTH0_AUDIENCE environment variables.</InlineMessage>}
+          {AUTH0_CONFIGURED ? (
+            <Auth0SignIn />
+          ) : (
+            <InlineMessage tone="error">
+              Sign-in is unavailable: Auth0 is not configured. Set the VITE_AUTH0_DOMAIN, VITE_AUTH0_CLIENT_ID and
+              VITE_AUTH0_AUDIENCE environment variables.
+            </InlineMessage>
+          )}
         </div>
       </section>
 
@@ -39,7 +44,11 @@ function Login() {
           <div className="login-brand">
             <MirraWordmark height={40} />
           </div>
-          <h2>Better feedback.<br />Stronger teams.</h2>
+          <h2>
+            Better feedback.
+            <br />
+            Stronger teams.
+          </h2>
           <p>Bring performance reviews, team feedback, and growth conversations into one clear workspace.</p>
         </div>
       </section>

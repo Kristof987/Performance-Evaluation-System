@@ -1,9 +1,16 @@
-"""Language model providers behind one interface; see base.py for the design."""
 from importlib import import_module
 
 from integrations.llm.base import (
-    PROVIDERS, LLMError, LLMProvider, LLMSettings, StructuredResult,
-    api_key_configured, configured_model, configured_provider, override, settings,
+    PROVIDERS,
+    LLMError,
+    LLMProvider,
+    LLMSettings,
+    StructuredResult,
+    api_key_configured,
+    configured_model,
+    configured_provider,
+    override,
+    settings,
 )
 
 # Imported on first use, so a deployment only needs the SDK of the provider it uses.
@@ -26,5 +33,16 @@ def provider_for(llm_settings: LLMSettings) -> LLMProvider:
     return adapter(llm_settings)
 
 
-__all__ = ["PROVIDERS", "LLMError", "LLMProvider", "LLMSettings", "StructuredResult", "api_key_configured",
-           "configured_model", "configured_provider", "override", "provider_for", "settings"]
+__all__ = [
+    "PROVIDERS",
+    "LLMError",
+    "LLMProvider",
+    "LLMSettings",
+    "StructuredResult",
+    "api_key_configured",
+    "configured_model",
+    "configured_provider",
+    "override",
+    "provider_for",
+    "settings",
+]

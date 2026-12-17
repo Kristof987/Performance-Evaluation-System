@@ -1,5 +1,3 @@
-"""Business logic of the organisation: employees, company roles, groups, group leaders and imports."""
-
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
@@ -23,9 +21,12 @@ from services.employee_creation import add_employee, default_system_role, get_or
 def group_member_counts(group_ids: list[int], db: Session) -> dict[int, int]:
     if not group_ids:
         return {}
-    return dict(db.query(models.employee_company_groups.c.company_group_id, func.count())
-                .filter(models.employee_company_groups.c.company_group_id.in_(group_ids))
-                .group_by(models.employee_company_groups.c.company_group_id).all())
+    return dict(
+        db.query(models.employee_company_groups.c.company_group_id, func.count())
+        .filter(models.employee_company_groups.c.company_group_id.in_(group_ids))
+        .group_by(models.employee_company_groups.c.company_group_id)
+        .all()
+    )
 
 
 def group_leader_ids(group_ids: list[int] | None, db: Session) -> dict[int, list[int]]:
@@ -40,23 +41,30 @@ def group_leader_ids(group_ids: list[int] | None, db: Session) -> dict[int, list
 
 
 def set_group_leaders(group_id: int, leader_ids: list[int], db: Session) -> list[int]:
-    """Leaders need not be members: a manager can lead a team without being evaluated in it."""
     wanted = sorted(set(leader_ids))
     if wanted:
-        found = {employee_id for (employee_id,) in db.query(models.Employee.id)
-                 .filter(models.Employee.id.in_(wanted), models.Employee.is_active.is_(True)).all()}
+        found = {
+            employee_id
+            for (employee_id,) in db.query(models.Employee.id)
+            .filter(models.Employee.id.in_(wanted), models.Employee.is_active.is_(True))
+            .all()
+        }
         if found != set(wanted):
             raise HTTPException(status_code=400, detail="Invalid group leader selection")
-    db.execute(models.company_group_leaders.delete().where(
-        models.company_group_leaders.c.company_group_id == group_id))
+    db.execute(models.company_group_leaders.delete().where(models.company_group_leaders.c.company_group_id == group_id))
     for employee_id in wanted:
         db.execute(models.company_group_leaders.insert().values(company_group_id=group_id, employee_id=employee_id))
     return wanted
 
 
 def group_response(group, count, leaders):
-    return {"id": group.id, "name": group.name, "description": group.description,
-            "member_count": count, "leader_ids": leaders}
+    return {
+        "id": group.id,
+        "name": group.name,
+        "description": group.description,
+        "member_count": count,
+        "leader_ids": leaders,
+    }
 
 
 def group_responses(groups, db):
@@ -69,26 +77,42 @@ def group_responses(groups, db):
 def employee_response(person, role, system_role, groups):
     user = person.user
     return {
-        "id": person.id, "user_id": person.user_id, "full_name": person.full_name,
-        "username": user.username if user else person.full_name, "email": user.email if user else "",
-        "company_role_id": person.company_role_id, "role_name": role.name if role else "Unknown role",
-        "groups": groups, "is_active": person.is_active, "profile_image_url": person.profile_image_url,
+        "id": person.id,
+        "user_id": person.user_id,
+        "full_name": person.full_name,
+        "username": user.username if user else person.full_name,
+        "email": user.email if user else "",
+        "company_role_id": person.company_role_id,
+        "role_name": role.name if role else "Unknown role",
+        "groups": groups,
+        "is_active": person.is_active,
+        "profile_image_url": person.profile_image_url,
         **account_service.account_fields(user, system_role),
     }
 
 
 def saved_employee_response(person, db):
     memberships = models.employee_company_groups
-    groups = (db.query(models.CompanyGroup).join(memberships)
-              .filter(memberships.c.employee_id == person.id).order_by(models.CompanyGroup.name).all())
+    groups = (
+        db.query(models.CompanyGroup)
+        .join(memberships)
+        .filter(memberships.c.employee_id == person.id)
+        .order_by(models.CompanyGroup.name)
+        .all()
+    )
     system_role = db.get(models.SystemRole, person.user.system_role_id) if person.user else None
-    return employee_response(person, db.get(models.CompanyRole, person.company_role_id),
-                             system_role, group_responses(groups, db))
+    return employee_response(
+        person, db.get(models.CompanyRole, person.company_role_id), system_role, group_responses(groups, db)
+    )
 
 
 def get_people(*, db: Session):
-    employees = (db.query(models.Employee).options(selectinload(models.Employee.user))
-                 .order_by(models.Employee.is_active.desc(), models.Employee.full_name).all())
+    employees = (
+        db.query(models.Employee)
+        .options(selectinload(models.Employee.user))
+        .order_by(models.Employee.is_active.desc(), models.Employee.full_name)
+        .all()
+    )
     roles = {role.id: role for role in db.query(models.CompanyRole).all()}
     system_roles = {role.id: role for role in db.query(models.SystemRole).order_by(models.SystemRole.id)}
     groups = db.query(models.CompanyGroup).order_by(models.CompanyGroup.name).all()
@@ -99,19 +123,28 @@ def get_people(*, db: Session):
         groups_by_employee.setdefault(employee_id, []).append(group_id)
         counts[group_id] = counts.get(group_id, 0) + 1
     leaders = group_leader_ids(None, db)
-    summaries = {group.id: group_response(group, counts.get(group.id, 0), leaders.get(group.id, []))
-                 for group in groups}
+    summaries = {
+        group.id: group_response(group, counts.get(group.id, 0), leaders.get(group.id, [])) for group in groups
+    }
     return {
-        "employees": [employee_response(person, roles.get(person.company_role_id),
-                                        system_roles.get(person.user.system_role_id) if person.user else None,
-                                        [summaries[group_id] for group_id in groups_by_employee.get(person.id, [])
-                                         if group_id in summaries])
-                      for person in employees],
+        "employees": [
+            employee_response(
+                person,
+                roles.get(person.company_role_id),
+                system_roles.get(person.user.system_role_id) if person.user else None,
+                [summaries[group_id] for group_id in groups_by_employee.get(person.id, []) if group_id in summaries],
+            )
+            for person in employees
+        ],
         "groups": list(summaries.values()),
-        "company_roles": [{"id": role.id, "name": role.name}
-                          for role in sorted(roles.values(), key=lambda item: item.name.lower()) if role.archived_at is None],
-        "system_roles": [{"id": role.id, "name": role.name, "description": role.description}
-                         for role in system_roles.values()],
+        "company_roles": [
+            {"id": role.id, "name": role.name}
+            for role in sorted(roles.values(), key=lambda item: item.name.lower())
+            if role.archived_at is None
+        ],
+        "system_roles": [
+            {"id": role.id, "name": role.name, "description": role.description} for role in system_roles.values()
+        ],
     }
 
 
@@ -131,13 +164,18 @@ def update_memberships(person, added: set[int], removed: set[int], db: Session, 
     for group_id in sorted(removed):
         ensure_group_membership_mutable(group_id, person.id, db)
     if removed:
-        result = db.execute(memberships.delete().where(memberships.c.employee_id == person.id,
-                                                       memberships.c.company_group_id.in_(removed)))
+        result = db.execute(
+            memberships.delete().where(
+                memberships.c.employee_id == person.id, memberships.c.company_group_id.in_(removed)
+            )
+        )
         if result.rowcount != len(removed):
             raise HTTPException(status_code=404, detail="Employee is not in this group")
     if added:
-        db.execute(memberships.insert(), [{"employee_id": person.id, "company_group_id": group_id}
-                                         for group_id in sorted(added)])
+        db.execute(
+            memberships.insert(),
+            [{"employee_id": person.id, "company_group_id": group_id} for group_id in sorted(added)],
+        )
     db.flush()
     for campaign in campaigns:
         campaign_service.validate_scheduled_campaign(campaign, db)
@@ -194,44 +232,60 @@ def update_people_employee(*, employee_id: int, employee: schemas.PeopleEmployee
     company_role = get_or_create_company_role(role_name, db)
     wanted = selected_group_ids(employee.group_ids, db)
     memberships = models.employee_company_groups.c
-    current = {group_id for (group_id,) in db.query(memberships.company_group_id)
-               .filter(memberships.employee_id == person.id)}
+    current = {
+        group_id for (group_id,) in db.query(memberships.company_group_id).filter(memberships.employee_id == person.id)
+    }
     role_changed = person.company_role_id != company_role.id
     person.full_name = name
     user.email = email
     person.company_role_id = company_role.id
     if role_changed or current != wanted:
-        update_memberships(person, wanted - current, current - wanted, db,
-                           role_groups=current | wanted if role_changed else None)
+        update_memberships(
+            person, wanted - current, current - wanted, db, role_groups=current | wanted if role_changed else None
+        )
     db.commit()
     return saved_employee_response(person, db)
 
 
 CAMPAIGN_ROLE_COLUMNS = (
-    models.FilledForm.evaluator_company_role_id, models.FilledForm.evaluatee_company_role_id,
-    models.CampaignEvaluationRule.evaluator_role_id, models.CampaignEvaluationRule.evaluatee_role_id,
+    models.FilledForm.evaluator_company_role_id,
+    models.FilledForm.evaluatee_company_role_id,
+    models.CampaignEvaluationRule.evaluator_role_id,
+    models.CampaignEvaluationRule.evaluatee_role_id,
 )
 
 
 def company_role_usage(db: Session) -> list[dict]:
-    employee_counts = dict(db.query(models.Employee.company_role_id, func.count(models.Employee.id))
-                           .group_by(models.Employee.company_role_id).all())
+    employee_counts = dict(
+        db.query(models.Employee.company_role_id, func.count(models.Employee.id))
+        .group_by(models.Employee.company_role_id)
+        .all()
+    )
     used = set()
     for column in CAMPAIGN_ROLE_COLUMNS:
         used.update(role_id for (role_id,) in db.query(column).filter(column.isnot(None)).distinct().all())
-    return [{"id": role.id, "name": role.name, "employee_count": employee_counts.get(role.id, 0),
-             "used_in_campaigns": role.id in used, "archived": role.archived_at is not None}
-            for role in db.query(models.CompanyRole).order_by(func.lower(models.CompanyRole.name)).all()]
+    return [
+        {
+            "id": role.id,
+            "name": role.name,
+            "employee_count": employee_counts.get(role.id, 0),
+            "used_in_campaigns": role.id in used,
+            "archived": role.archived_at is not None,
+        }
+        for role in db.query(models.CompanyRole).order_by(func.lower(models.CompanyRole.name)).all()
+    ]
 
 
 def delete_company_role(*, role_id: int, db: Session, actor: models.User):
-    """Unused roles are deleted; roles that campaigns refer to are archived so their reports keep the name."""
     role = db.query(models.CompanyRole).filter(models.CompanyRole.id == role_id).with_for_update().first()
     if role is None:
         raise HTTPException(status_code=404, detail="Company role not found")
     count = db.query(models.Employee.id).filter_by(company_role_id=role_id).count()
     if count:
-        raise HTTPException(status_code=409, detail=f"Move the {count} employee{'s' if count != 1 else ''} with this role to another role first")
+        raise HTTPException(
+            status_code=409,
+            detail=f"Move the {count} employee{'s' if count != 1 else ''} with this role to another role first",
+        )
     if any(db.query(column).filter(column == role_id).first() for column in CAMPAIGN_ROLE_COLUMNS):
         if role.archived_at is None:
             role.archived_at = datetime.now(timezone.utc)
@@ -244,7 +298,9 @@ def delete_company_role(*, role_id: int, db: Session, actor: models.User):
     return company_role_usage(db)
 
 
-def update_people_employee_system_role(*, employee_id: int, update: schemas.EmployeeSystemRoleUpdate, db: Session, actor: models.User):
+def update_people_employee_system_role(
+    *, employee_id: int, update: schemas.EmployeeSystemRoleUpdate, db: Session, actor: models.User
+):
     person = db.query(models.Employee).filter(models.Employee.id == employee_id).first()
     if person is None or person.user is None:
         raise HTTPException(status_code=404, detail="Employee not found")
@@ -270,11 +326,7 @@ def create_people_group(*, group: schemas.PeopleGroupCreate, db: Session):
     if name == "":
         raise HTTPException(status_code=400, detail="Group name is required")
 
-    existing_group = (
-        db.query(models.CompanyGroup)
-        .filter(func.lower(models.CompanyGroup.name) == name.lower())
-        .first()
-    )
+    existing_group = db.query(models.CompanyGroup).filter(func.lower(models.CompanyGroup.name) == name.lower()).first()
     if existing_group is not None:
         raise HTTPException(status_code=400, detail="Group name already exists")
 
@@ -356,10 +408,7 @@ def remove_people_group_member(*, group_id: int, employee_id: int, db: Session):
 
 
 def ensure_group_membership_mutable(group_id: int | None, employee_id: int, db: Session, *, role_change: bool = False):
-    """Issued evaluations freeze group and company role, so history survives promotions and moves.
-
-    Only a running campaign still needs the person where it planned them.
-    """
+    """Block group and role changes that a running campaign still relies on."""
     assignment_query = db.query(models.FilledForm).filter(
         or_(models.FilledForm.evaluator_id == employee_id, models.FilledForm.evaluatee_id == employee_id),
     )
@@ -367,9 +416,23 @@ def ensure_group_membership_mutable(group_id: int | None, employee_id: int, db: 
         assignment_query = assignment_query.filter(models.FilledForm.company_group_id == group_id)
     existing_assignments = assignment_query.all()
     campaign_ids = {assignment.campaign_id for assignment in existing_assignments}
-    campaigns = {campaign.id: campaign for campaign in (db.query(models.Campaign).filter(models.Campaign.id.in_(campaign_ids))
-                 .order_by(models.Campaign.id).with_for_update().all() if campaign_ids else [])}
-    running = {models.CampaignStatus.ACTIVE.value, models.CampaignStatus.PAUSED.value, models.CampaignStatus.REVIEW.value}
+    campaigns = {
+        campaign.id: campaign
+        for campaign in (
+            db.query(models.Campaign)
+            .filter(models.Campaign.id.in_(campaign_ids))
+            .order_by(models.Campaign.id)
+            .with_for_update()
+            .all()
+            if campaign_ids
+            else []
+        )
+    }
+    running = {
+        models.CampaignStatus.ACTIVE.value,
+        models.CampaignStatus.PAUSED.value,
+        models.CampaignStatus.REVIEW.value,
+    }
 
     def campaign_status(assignment):
         campaign = campaigns.get(assignment.campaign_id)
@@ -377,15 +440,28 @@ def ensure_group_membership_mutable(group_id: int | None, employee_id: int, db: 
 
     if role_change:
         # An unissued row in a running campaign would be issued later with a form chosen for the old role.
-        if any(campaign_status(assignment) in running and not campaign_service.assignment_is_immutable(assignment)
-               for assignment in existing_assignments):
-            raise HTTPException(status_code=409, detail="Employee role cannot change while a running campaign still has unissued evaluations for them")
+        if any(
+            campaign_status(assignment) in running and not campaign_service.assignment_is_immutable(assignment)
+            for assignment in existing_assignments
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Employee role cannot change while a running campaign still has unissued evaluations for them",
+            )
         return
     if any(campaign_status(assignment) in running for assignment in existing_assignments):
-        raise HTTPException(status_code=409, detail="Employees cannot be removed from a group while a running campaign evaluates them there")
-    if any(campaign_service.assignment_is_immutable(assignment) and campaign_status(assignment) != models.CampaignStatus.CLOSED.value
-           for assignment in existing_assignments):
-        raise HTTPException(status_code=409, detail="Employee cannot be removed from this group while issued evaluations reference them")
+        raise HTTPException(
+            status_code=409,
+            detail="Employees cannot be removed from a group while a running campaign evaluates them there",
+        )
+    if any(
+        campaign_service.assignment_is_immutable(assignment)
+        and campaign_status(assignment) != models.CampaignStatus.CLOSED.value
+        for assignment in existing_assignments
+    ):
+        raise HTTPException(
+            status_code=409, detail="Employee cannot be removed from this group while issued evaluations reference them"
+        )
 
 
 def get_group_roles(group_id: int, db: Session):

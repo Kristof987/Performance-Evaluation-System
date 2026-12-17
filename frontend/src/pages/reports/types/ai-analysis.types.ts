@@ -3,7 +3,6 @@ export type AnalysisFinding = {
   reasoning: string;
   supporting_evidence_ids: string[];
   fact_ids: string[];
-  /** Distinct colleagues whose written comments the finding draws on; set by the server. */
   comment_mentions?: number | null;
 };
 
@@ -12,7 +11,6 @@ export type AnalysisTheme = {
   tone: 'positive' | 'negative' | 'mixed';
   fact_ids: string[];
   supporting_evidence_ids: string[];
-  /** Distinct colleagues whose comments raise the theme; set by the server. */
   mentions?: number | null;
 };
 
@@ -36,7 +34,6 @@ export type AIAnalysis = {
   strengths: AnalysisFinding[];
   development_areas: AnalysisFinding[];
   themes?: AnalysisTheme[];
-  /** Distinct colleagues who wrote comments the analysis could use. */
   comment_authors?: number | null;
   language?: 'en' | 'hu';
 };
@@ -48,7 +45,6 @@ export type AnalysisEvidence = {
   original_value?: number | null;
   normalized_value?: number | null;
   response_text?: string;
-  /** A colleague's written comment; its text is never shown with the analysis. */
   comment?: boolean;
   question_statistics: Array<{
     question_text: string;
@@ -60,7 +56,11 @@ export type AnalysisEvidence = {
     max_label: string | null;
     original_distribution?: Array<{ original_value: number; count: number }>;
   }>;
-  section_statistics: Array<{ section_name: string; average_normalized: number | null; contributor_count: number | null }>;
+  section_statistics: Array<{
+    section_name: string;
+    average_normalized: number | null;
+    contributor_count: number | null;
+  }>;
   completion_statistics?: Array<{ label: string; value: string | number | null; count?: number | null }>;
 };
 

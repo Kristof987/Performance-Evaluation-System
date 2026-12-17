@@ -1,5 +1,5 @@
 import AppLayout from '../layout/AppLayout';
-import { useAppAuth } from '../../auth/AppAuth';
+import { useAppAuth } from '../../auth/useAppAuth';
 import './hr-home.css';
 import { useNavigate } from 'react-router';
 
@@ -86,7 +86,10 @@ function HrHome() {
                 campaignName={selectedCampaign?.name}
                 onOpenCampaign={selectedCampaignDetailsHandler}
                 onOpenResults={() => selectedCampaign && navigate(`/reports/campaigns/${selectedCampaign.id}`)}
-                includeResults={canReadReports && (selectedCampaign?.campaign_status === 'review' || selectedCampaign?.campaign_status === 'closed')}
+                includeResults={
+                  canReadReports &&
+                  (selectedCampaign?.campaign_status === 'review' || selectedCampaign?.campaign_status === 'closed')
+                }
               />
             </div>
           </>

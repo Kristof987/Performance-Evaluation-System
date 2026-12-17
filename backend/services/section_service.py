@@ -1,5 +1,3 @@
-"""Section names, uniqueness and archiving."""
-
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -24,7 +22,9 @@ def get_sections(*, include_archived: bool = True, db: Session):
 
 
 def _get(section_id: int, db: Session) -> models.Section:
-    section = db.query(models.Section).filter(models.Section.id == section_id, models.Section.scope_key == "default").first()
+    section = (
+        db.query(models.Section).filter(models.Section.id == section_id, models.Section.scope_key == "default").first()
+    )
     if section is None:
         raise HTTPException(status_code=404, detail="Section not found")
     return section

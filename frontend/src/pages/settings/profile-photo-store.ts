@@ -12,10 +12,12 @@ export function setProfilePhotoOverride(employeeId: number, value: string | null
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  return () => { listeners.delete(listener); };
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 export function useProfilePhoto(employeeId: number | null | undefined, fromServer: string | null | undefined) {
   const current = useSyncExternalStore(subscribe, () => override);
-  return current && current.employeeId === employeeId ? current.value : fromServer ?? null;
+  return current && current.employeeId === employeeId ? current.value : (fromServer ?? null);
 }

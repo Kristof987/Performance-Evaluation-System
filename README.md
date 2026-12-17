@@ -92,10 +92,9 @@ flowchart LR
     INT --> LLM["OpenAI · Anthropic · Gemini"]
 ```
 
-- **Layered backend:** routers stay thin, business rules live in services, and external systems sit behind integrations. An architecture test enforces which layer may import which.
+- **Layered backend:** routers stay thin, business rules live in services, and external systems sit behind integrations.
 - **Auth0** for sign-in; the backend verifies RS256 tokens and checks permissions on every endpoint.
 - **CI/CD:** GitHub Actions builds Docker images and deploys every branch as its own set of Azure Container Apps (frontend, backend and worker).
-- **Tests:** 220+ backend tests (pytest, against a real PostgreSQL) plus frontend unit tests; a route snapshot keeps the API surface intentional.
 
 ---
 
@@ -128,7 +127,7 @@ docker compose up --build
 | Backend API docs | http://localhost:8000/docs |
 | Mailpit (catches outgoing emails) | http://localhost:8025 |
 
-Database migrations run with `alembic upgrade head` in `backend/`. Backend tests: `cd backend && pytest`. Frontend tests: `cd frontend && npm test`.
+Database migrations run with `alembic upgrade head` in `backend/`.
 
 ---
 
@@ -141,7 +140,6 @@ backend/
   integrations/   LLM providers, Auth0, email
   workers/        campaign lifecycle worker
   alembic/        database migrations
-  tests/          pytest suite
 frontend/
   src/pages/      dashboard, campaigns, forms, people, reports, settings, evaluations
   src/components/ shared UI

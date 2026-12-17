@@ -1,5 +1,3 @@
-"""Request-scoped questionnaire draft generation; never persists forms or sections."""
-
 from collections import Counter
 import json
 from uuid import uuid4
@@ -24,7 +22,8 @@ class _Output(BaseModel):
 class _Question(_Output):
     text: str
     type: Literal["Scale", "Single choice", "Multiple choice", "Text"] = Field(
-        description="One of the four supported types; the complete draft must contain at least one Text question")
+        description="One of the four supported types; the complete draft must contain at least one Text question"
+    )
     required: StrictBool
     options: list[str]
     scale_min: StrictInt
@@ -42,7 +41,9 @@ class _Generated(_Output):
     title: str
     description: str
     sections: list[_Section] = Field(description="Between one and eight ordered, nonempty sections")
-    standalone_questions: list[_Question] = Field(description="Count these together with all section questions toward the requested total")
+    standalone_questions: list[_Question] = Field(
+        description="Count these together with all section questions toward the requested total"
+    )
 
 
 _RANGES = {"short": (5, 8), "standard": (10, 15), "detailed": (18, 25)}
@@ -82,12 +83,19 @@ def _question(item: _Question) -> dict:
     text = _clean(item.text, 300, "question")
     question = {"id": str(uuid4()), "text": text, "type": item.type, "required": item.required, "helpText": ""}
     if item.type == "Scale":
-        if (type(item.scale_min) is not int or type(item.scale_max) is not int
-                or (item.scale_min, item.scale_max) != (1, 5)):
+        if (
+            type(item.scale_min) is not int
+            or type(item.scale_max) is not int
+            or (item.scale_min, item.scale_max) != (1, 5)
+        ):
             raise _DraftValidationError("Scale questions must use integer endpoints 1 and 5")
-        question.update(scale_min=1, scale_max=5, scale_direction="higher_is_better",
-                        min_label=_clean(item.min_label, 60, "lower scale label"),
-                        max_label=_clean(item.max_label, 60, "upper scale label"))
+        question.update(
+            scale_min=1,
+            scale_max=5,
+            scale_direction="higher_is_better",
+            min_label=_clean(item.min_label, 60, "lower scale label"),
+            max_label=_clean(item.max_label, 60, "upper scale label"),
+        )
     elif item.type in {"Single choice", "Multiple choice"}:
         labels = [_clean(label, 80, "choice option") for label in item.options]
         if len(labels) < 2 or len(labels) > 6 or len({label.casefold() for label in labels}) != len(labels):
@@ -100,38 +108,63 @@ FORM_TEMPERATURE = 0.4
 FORM_RETRIES = 1
 
 
-def generate(request: schemas.FormAIGenerateRequest, db: Session,
-             validate_draft: Callable[[dict], list[str]] | None = None,
-             actor: models.User | None = None) -> dict:
+def generate(
+    request: schemas.FormAIGenerateRequest,
+    db: Session,
+    validate_draft: Callable[[dict], list[str]] | None = None,
+    actor: models.User | None = None,
+) -> dict:
     description = request.description.strip()
     if not description:
         raise HTTPException(status_code=422, detail="Describe the questionnaire before generating")
-    sections = db.query(models.Section).filter(models.Section.scope_key == "default",
-                                                models.Section.is_archived.is_(False)).order_by(models.Section.name).all()
+    sections = (
+        db.query(models.Section)
+        .filter(models.Section.scope_key == "default", models.Section.is_archived.is_(False))
+        .order_by(models.Section.name)
+        .all()
+    )
     try:
         llm_settings = ai_generation_service._settings(workspace_settings_service.ai_model(db))
         provider = llm.provider_for(llm_settings)
     except (ai_generation_service.AnalysisGenerationError, llm.LLMError):
         raise HTTPException(status_code=503, detail="AI generation is not configured") from None
     minimum, maximum = _RANGES[request.length]
-    prompt = {"description": description, "evaluation_type": request.evaluation_type,
-              "language": request.language or "Use the description's language",
-              "question_count": {"minimum": minimum, "maximum": maximum},
-              "available_sections": [item.name for item in sections][:100]}
+    prompt = {
+        "description": description,
+        "evaluation_type": request.evaluation_type,
+        "language": request.language or "Use the description's language",
+        "question_count": {"minimum": minimum, "maximum": maximum},
+        "available_sections": [item.name for item in sections][:100],
+    }
     feedback: str | None = None
-    trace = ai_trace.GenerationTrace(model=llm_settings.model, prompt_name="form-generation", prompt_text="",
-                                     parameters={"provider": provider.name, "max_output_tokens": llm_settings.max_output_tokens,
-                                                 "retries": FORM_RETRIES, **provider.sampling(FORM_TEMPERATURE)})
+    trace = ai_trace.GenerationTrace(
+        model=llm_settings.model,
+        prompt_name="form-generation",
+        prompt_text="",
+        parameters={
+            "provider": provider.name,
+            "max_output_tokens": llm_settings.max_output_tokens,
+            "retries": FORM_RETRIES,
+            **provider.sampling(FORM_TEMPERATURE),
+        },
+    )
     for _attempt in range(3):
         instructions = [_INSTRUCTIONS]
         if feedback:
-            instructions.append("The previous draft did not pass validation: " + feedback[:600]
-                                + ". Generate a complete corrected draft with the SAME original description, language, evaluation type and question count range.")
+            instructions.append(
+                "The previous draft did not pass validation: "
+                + feedback[:600]
+                + ". Generate a complete corrected draft with the SAME original description, language, evaluation type and question count range."
+            )
         try:
             # The user waits for the draft, so only one automatic retry of transient failures.
-            result = provider.generate_structured(instructions=instructions,
-                                                  user=json.dumps(prompt, ensure_ascii=False), schema=_Generated,
-                                                  temperature=FORM_TEMPERATURE, retries=FORM_RETRIES)
+            result = provider.generate_structured(
+                instructions=instructions,
+                user=json.dumps(prompt, ensure_ascii=False),
+                schema=_Generated,
+                temperature=FORM_TEMPERATURE,
+                retries=FORM_RETRIES,
+            )
             trace.prompt_text = "\n\n".join(instructions)
             trace.add_result(result)
             if result.parsed is None:
@@ -144,8 +177,11 @@ def generate(request: schemas.FormAIGenerateRequest, db: Session,
                 raise HTTPException(status_code=429, detail="AI generation is temporarily rate limited") from None
             if error.category not in {"invalid_output", "refused"}:
                 raise HTTPException(status_code=503, detail="AI provider is unavailable; please retry") from None
-            feedback = ("Structured fields are missing or have invalid types at: " + ", ".join(error.detail) if error.detail
-                        else "Return all required structured fields with valid types and one of the supported question types")
+            feedback = (
+                "Structured fields are missing or have invalid types at: " + ", ".join(error.detail)
+                if error.detail
+                else "Return all required structured fields with valid types and one of the supported question types"
+            )
             continue
         try:
             draft = _normalize(generated, minimum, maximum, sections)
@@ -156,16 +192,31 @@ def generate(request: schemas.FormAIGenerateRequest, db: Session,
             if actor is not None:
                 # Only metadata is logged: the HR description and the draft stay out of the audit log.
                 version = ai_trace.register_prompt(db, trace)
-                workspace_settings_service.record_audit(db, "ai", actor, f"AI questionnaire draft generated: {draft.get('name') or 'Untitled'}",
-                               {"scope": "form", "model": trace.model, "prompt_version": version,
-                                "parameters": trace.parameters, "token_usage": trace.usage,
-                                "question_count": sum(len(section.get("questions", [])) for section in draft.get("sections", []))
-                                + len(draft.get("standalone_questions", []))})
+                workspace_settings_service.record_audit(
+                    db,
+                    "ai",
+                    actor,
+                    f"AI questionnaire draft generated: {draft.get('name') or 'Untitled'}",
+                    {
+                        "scope": "form",
+                        "model": trace.model,
+                        "prompt_version": version,
+                        "parameters": trace.parameters,
+                        "token_usage": trace.usage,
+                        "question_count": sum(
+                            len(section.get("questions", [])) for section in draft.get("sections", [])
+                        )
+                        + len(draft.get("standalone_questions", [])),
+                    },
+                )
                 db.commit()
             return draft
         except _DraftValidationError as error:
             feedback = str(error)
-    raise HTTPException(status_code=502, detail="AI could not produce a valid questionnaire after three attempts. Refine the description or try again.")
+    raise HTTPException(
+        status_code=502,
+        detail="AI could not produce a valid questionnaire after three attempts. Refine the description or try again.",
+    )
 
 
 def _normalize(generated: _Generated, minimum: int, maximum: int, sections: list[models.Section]) -> dict:
@@ -178,10 +229,14 @@ def _normalize(generated: _Generated, minimum: int, maximum: int, sections: list
     section_names = [_clean(item.name, 120, "section name") for item in generated.sections]
     if len(set(name.casefold() for name in section_names)) != len(section_names):
         raise _DraftValidationError("Section names must be distinct")
-    all_questions = [question for section in generated.sections for question in section.questions] + generated.standalone_questions
+    all_questions = [
+        question for section in generated.sections for question in section.questions
+    ] + generated.standalone_questions
     issues = []
     if not minimum <= len(all_questions) <= maximum:
-        issues.append(f"Generated {len(all_questions)} total questions; the required range is {minimum}-{maximum} across sections and standalone questions")
+        issues.append(
+            f"Generated {len(all_questions)} total questions; the required range is {minimum}-{maximum} across sections and standalone questions"
+        )
     if not any(question.type == "Text" for question in all_questions):
         issues.append('At least one question must have type exactly "Text"')
     empty_sections = [str(index + 1) for index, section in enumerate(generated.sections) if not section.questions]
@@ -195,8 +250,16 @@ def _normalize(generated: _Generated, minimum: int, maximum: int, sections: list
 
     # Exact normalized names only: ambiguous or merely similar names need HR review.
     by_name = {" ".join(item.name.split()).casefold(): item.id for item in sections}
-    return {"name": title, "description": short_description,
-            "sections": [{"name": name, "section_id": by_name.get(name.casefold()),
-                          "questions": [_question(question) for question in section.questions]}
-                         for name, section in zip(section_names, generated.sections)],
-            "standalone_questions": [_question(question) for question in generated.standalone_questions]}
+    return {
+        "name": title,
+        "description": short_description,
+        "sections": [
+            {
+                "name": name,
+                "section_id": by_name.get(name.casefold()),
+                "questions": [_question(question) for question in section.questions],
+            }
+            for name, section in zip(section_names, generated.sections)
+        ],
+        "standalone_questions": [_question(question) for question in generated.standalone_questions],
+    }
