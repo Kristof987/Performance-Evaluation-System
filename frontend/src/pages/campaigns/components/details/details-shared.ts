@@ -26,11 +26,21 @@ export function messageTone(message: string) {
 
 // Planned pairs that are not issued yet, and how many of them still lack a questionnaire.
 export function plannedFormGaps(details: CampaignDetailsState) {
-  const pairKey = (assignment: { evaluatorId: number; evaluateeId: number }) => `${assignment.evaluatorId}:${assignment.evaluateeId}`;
-  const unissued = details.evaluationMatrix.groups.flatMap((group) => group.assignments).filter((assignment) => !assignment.issued);
-  const isSelf = (assignment: { evaluatorId: number; evaluateeId: number }) => assignment.evaluatorId === assignment.evaluateeId;
-  const missingPeerPairCount = new Set(unissued.filter((assignment) => !isSelf(assignment) && assignment.formId == null).map(pairKey)).size;
-  const missingSelfPairCount = new Set(unissued.filter((assignment) => isSelf(assignment) && assignment.formId == null).map((assignment) => assignment.evaluatorId)).size;
+  const pairKey = (assignment: { evaluatorId: number; evaluateeId: number }) =>
+    `${assignment.evaluatorId}:${assignment.evaluateeId}`;
+  const unissued = details.evaluationMatrix.groups
+    .flatMap((group) => group.assignments)
+    .filter((assignment) => !assignment.issued);
+  const isSelf = (assignment: { evaluatorId: number; evaluateeId: number }) =>
+    assignment.evaluatorId === assignment.evaluateeId;
+  const missingPeerPairCount = new Set(
+    unissued.filter((assignment) => !isSelf(assignment) && assignment.formId == null).map(pairKey),
+  ).size;
+  const missingSelfPairCount = new Set(
+    unissued
+      .filter((assignment) => isSelf(assignment) && assignment.formId == null)
+      .map((assignment) => assignment.evaluatorId),
+  ).size;
   return {
     unissuedPairCount: new Set(unissued.map(pairKey)).size,
     missingPeerPairCount,

@@ -18,8 +18,7 @@ def domain_url() -> str:
 
 
 def password_reset_available() -> bool:
-    return bool(os.getenv("AUTH0_DOMAIN") and os.getenv("AUTH0_CLIENT_ID")
-                and os.getenv("AUTH0_DB_CONNECTION"))
+    return bool(os.getenv("AUTH0_DOMAIN") and os.getenv("AUTH0_CLIENT_ID") and os.getenv("AUTH0_DB_CONNECTION"))
 
 
 def provider_request(method: str, url: str, **kwargs) -> httpx.Response:
@@ -43,8 +42,11 @@ def send_password_reset(user_id: int, subject: str | None, email: str, db: Sessi
     now = datetime.now(timezone.utc)
     request = db.get(models.PasswordResetRequest, user_id)
     if request and (now - request.requested_at).total_seconds() < 60:
-        raise HTTPException(status_code=429, detail="Wait 60 seconds before requesting another reset email",
-                            headers={"Retry-After": "60"})
+        raise HTTPException(
+            status_code=429,
+            detail="Wait 60 seconds before requesting another reset email",
+            headers={"Retry-After": "60"},
+        )
     if request is None:
         db.add(models.PasswordResetRequest(user_id=user_id, requested_at=now))
     else:
@@ -54,14 +56,24 @@ def send_password_reset(user_id: int, subject: str | None, email: str, db: Sessi
 
 
 def _change_password_email(email: str) -> None:
-    provider_request("POST", f"{domain_url()}/dbconnections/change_password", json={
-        "client_id": os.environ["AUTH0_CLIENT_ID"], "email": email,
-        "connection": os.environ["AUTH0_DB_CONNECTION"],
-    })
+    provider_request(
+        "POST",
+        f"{domain_url()}/dbconnections/change_password",
+        json={
+            "client_id": os.environ["AUTH0_CLIENT_ID"],
+            "email": email,
+            "connection": os.environ["AUTH0_DB_CONNECTION"],
+        },
+    )
 
 
-_RETRYABLE_PASSWORD_CODES = {"invalid_password", "password_strength_error", "password_dictionary_error",
-                             "password_no_user_info_error", "password_leaked"}
+_RETRYABLE_PASSWORD_CODES = {
+    "invalid_password",
+    "password_strength_error",
+    "password_dictionary_error",
+    "password_no_user_info_error",
+    "password_leaked",
+}
 _EXISTING_ACCOUNT_CODES = {"invalid_signup", "user_exists", "username_exists"}
 
 
@@ -80,10 +92,15 @@ def create_login(email: str) -> str:
     for attempt in range(2):
         try:
             with httpx.Client(timeout=5.0, follow_redirects=False) as client:
-                response = client.post(f"{domain_url()}/dbconnections/signup", json={
-                    "client_id": os.environ["AUTH0_CLIENT_ID"], "email": email,
-                    "password": _generated_password(), "connection": os.environ["AUTH0_DB_CONNECTION"],
-                })
+                response = client.post(
+                    f"{domain_url()}/dbconnections/signup",
+                    json={
+                        "client_id": os.environ["AUTH0_CLIENT_ID"],
+                        "email": email,
+                        "password": _generated_password(),
+                        "connection": os.environ["AUTH0_DB_CONNECTION"],
+                    },
+                )
         except httpx.HTTPError:
             raise InvitationFailure("provider_unavailable") from None
         try:

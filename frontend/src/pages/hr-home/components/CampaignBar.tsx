@@ -45,9 +45,7 @@ function CampaignBar({
       <div className="card empty-campaign-card">
         <div>
           <div className="empty-campaign-title">Dashboard is unavailable</div>
-          <div className="empty-campaign-text">
-            {error}
-          </div>
+          <div className="empty-campaign-text">{error}</div>
         </div>
       </div>
     );
@@ -59,16 +57,16 @@ function CampaignBar({
         <div>
           <div className="empty-campaign-title">No campaigns yet</div>
           <div className="empty-campaign-text">
-            {canManageCampaigns ? 'Create your first campaign to start collecting performance feedback.' : 'No campaigns are available yet.'}
+            {canManageCampaigns
+              ? 'Create your first campaign to start collecting performance feedback.'
+              : 'No campaigns are available yet.'}
           </div>
         </div>
-        {canManageCampaigns && <button
-          type="button"
-          className="btn btn-primary empty-campaign-button"
-          onClick={onCreateCampaign}
-        >
-          Create campaign
-        </button>}
+        {canManageCampaigns && (
+          <button type="button" className="btn btn-primary empty-campaign-button" onClick={onCreateCampaign}>
+            Create campaign
+          </button>
+        )}
       </div>
     );
   }
@@ -76,11 +74,7 @@ function CampaignBar({
   return (
     <div className="campaign-bar">
       <div className="campaign-selector-wrap">
-        <button
-          type="button"
-          className="campaign-selector"
-          onClick={() => setIsCampaignListOpen(!isCampaignListOpen)}
-        >
+        <button type="button" className="campaign-selector" onClick={() => setIsCampaignListOpen(!isCampaignListOpen)}>
           <Folder size={16} color="#4553C4" />
           <div className="campaign-name">{selectedCampaign?.name}</div>
           {selectedCampaign && <CampaignStatusBadge status={selectedCampaign.campaign_status} />}
@@ -107,11 +101,7 @@ function CampaignBar({
           </div>
         )}
       </div>
-      <button
-        type="button"
-        className="campaign-details-link"
-        onClick={onViewCampaignDetails}
-      >
+      <button type="button" className="campaign-details-link" onClick={onViewCampaignDetails}>
         View campaign details →
       </button>
     </div>

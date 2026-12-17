@@ -18,10 +18,18 @@ export default function InlineMessage({ tone, children, onDismiss, className, id
   const Icon = ICONS[tone];
   const urgent = tone === 'error' || tone === 'warning';
   return (
-    <div id={id} className={`inline-message inline-message-${tone}${className ? ` ${className}` : ''}`} role={urgent ? 'alert' : 'status'}>
+    <div
+      id={id}
+      className={`inline-message inline-message-${tone}${className ? ` ${className}` : ''}`}
+      role={urgent ? 'alert' : 'status'}
+    >
       <Icon size={16} aria-hidden="true" />
       <div className="inline-message-body">{children}</div>
-      {onDismiss && <button type="button" className="feedback-dismiss" aria-label="Dismiss message" onClick={onDismiss}><X size={14} aria-hidden="true" /></button>}
+      {onDismiss && (
+        <button type="button" className="feedback-dismiss" aria-label="Dismiss message" onClick={onDismiss}>
+          <X size={14} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

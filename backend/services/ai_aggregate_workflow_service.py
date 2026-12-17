@@ -10,20 +10,33 @@ import models
 from services import workspace_settings_service
 from services import reporting_service
 from services.ai_aggregate_service import (
-    build_campaign_analysis_context, build_group_analysis_context,
+    build_campaign_analysis_context,
+    build_group_analysis_context,
 )
 from services.ai_analysis_models import AggregateAnalysisContext, EmployeeAIAnalysis
 from services.ai_generation_service import (
-    AnalysisGenerationError, generate_aggregate_ai_analysis_from_context, validate_aggregate_ai_analysis,
+    AnalysisGenerationError,
+    generate_aggregate_ai_analysis_from_context,
+    validate_aggregate_ai_analysis,
 )
 from services.ai_workflow_service import (
-    _commit_generation_result, _lock_campaign, _writable, APPROVE, GENERATE, capabilities, citations, edited_copy,
-    mark_approved, serialize_version, visible_versions,
+    _commit_generation_result,
+    _lock_campaign,
+    _writable,
+    APPROVE,
+    GENERATE,
+    capabilities,
+    citations,
+    edited_copy,
+    mark_approved,
+    serialize_version,
+    visible_versions,
 )
 
 
-def _context(db: Session, campaign_id: int, scope_type: str, scope_id: int | None,
-             actor: models.User) -> AggregateAnalysisContext:
+def _context(
+    db: Session, campaign_id: int, scope_type: str, scope_id: int | None, actor: models.User
+) -> AggregateAnalysisContext:
     if scope_type == "campaign" and scope_id is None:
         return build_campaign_analysis_context(db, campaign_id, actor=actor)
     if scope_type == "group" and scope_id is not None:
@@ -57,20 +70,37 @@ def _evidence_summary(context: AggregateAnalysisContext, analysis: EmployeeAIAna
         if item.evidence_id not in cited:
             continue
         details = item.details
-        summary = {"category": item.category, "question_text": item.question_text,
-                   "section_name": item.section_name, "question_statistics": [], "section_statistics": []}
+        summary = {
+            "category": item.category,
+            "question_text": item.question_text,
+            "section_name": item.section_name,
+            "question_statistics": [],
+            "section_statistics": [],
+        }
         if item.scope == "question":
-            summary["question_statistics"] = [{
-                "question_text": item.question_text, "average_normalized": details["average_normalized"],
-                "answer_count": details["answer_count"], "scale_min": details["scale_min"],
-                "scale_max": details["scale_max"], "min_label": None, "max_label": None,
-                "original_distribution": [{"original_value": int(bin_["label"]), "count": bin_["count"]}
-                                          for bin_ in details["original_distribution"]],
-            }]
+            summary["question_statistics"] = [
+                {
+                    "question_text": item.question_text,
+                    "average_normalized": details["average_normalized"],
+                    "answer_count": details["answer_count"],
+                    "scale_min": details["scale_min"],
+                    "scale_max": details["scale_max"],
+                    "min_label": None,
+                    "max_label": None,
+                    "original_distribution": [
+                        {"original_value": int(bin_["label"]), "count": bin_["count"]}
+                        for bin_ in details["original_distribution"]
+                    ],
+                }
+            ]
         elif item.scope in {"section", "overall"}:
-            summary["section_statistics"] = [{"section_name": item.section_name or item.question_text,
-                                              "average_normalized": details["average_normalized"],
-                                              "contributor_count": details.get("contributor_count")}]
+            summary["section_statistics"] = [
+                {
+                    "section_name": item.section_name or item.question_text,
+                    "average_normalized": details["average_normalized"],
+                    "contributor_count": details.get("contributor_count"),
+                }
+            ]
             if item.scope == "overall":
                 summary["section_statistics"].extend(details["section_scores"])
         elif item.scope == "completion":
@@ -86,11 +116,24 @@ def _evidence_summary(context: AggregateAnalysisContext, analysis: EmployeeAIAna
     return result
 
 
-def _audit_aggregate(db: Session, actor: models.User, record: models.AggregateAIAnalysis, label: str, action: str) -> None:
-    workspace_settings_service.record_audit(db, "ai", actor, f"AI analysis v{record.version} {action}: {label}",
-                   {"scope": record.scope_type, "campaign_id": record.campaign_id, "scope_id": record.scope_id,
-                    "version": record.version, "model": record.model_identifier, "prompt_version": record.prompt_version,
-                    "token_usage": record.token_usage if action == "generated" else None})
+def _audit_aggregate(
+    db: Session, actor: models.User, record: models.AggregateAIAnalysis, label: str, action: str
+) -> None:
+    workspace_settings_service.record_audit(
+        db,
+        "ai",
+        actor,
+        f"AI analysis v{record.version} {action}: {label}",
+        {
+            "scope": record.scope_type,
+            "campaign_id": record.campaign_id,
+            "scope_id": record.scope_id,
+            "version": record.version,
+            "model": record.model_identifier,
+            "prompt_version": record.prompt_version,
+            "token_usage": record.token_usage if action == "generated" else None,
+        },
+    )
 
 
 def _serialize(record: models.AggregateAIAnalysis, fingerprint: str) -> dict:
@@ -104,26 +147,46 @@ def list_analyses(db: Session, campaign_id: int, scope_type: str, scope_id: int 
         if error.status_code != 404 or scope_type != "group" or scope_id is None:
             raise
         reporting_service.require_reports_access(campaign_id, actor, db)
-        historical = db.query(models.AggregateAIAnalysis).filter(
-            models.AggregateAIAnalysis.campaign_id == campaign_id,
-            models.AggregateAIAnalysis.scope_type == scope_type,
-            models.AggregateAIAnalysis.scope_id == scope_id,
-        ).order_by(models.AggregateAIAnalysis.version.desc()).all()
+        historical = (
+            db.query(models.AggregateAIAnalysis)
+            .filter(
+                models.AggregateAIAnalysis.campaign_id == campaign_id,
+                models.AggregateAIAnalysis.scope_type == scope_type,
+                models.AggregateAIAnalysis.scope_id == scope_id,
+            )
+            .order_by(models.AggregateAIAnalysis.version.desc())
+            .all()
+        )
         if not historical:
             raise error
-        return {"versions": [_serialize(record, "") for record in visible_versions(historical, actor, db)],
-                "can_manage": False, "can_generate": False, "can_approve": False,
-                "ai_enabled": workspace_settings_service.ai_enabled(db), "has_eligible_evidence": False,
-                "scope_label": f"Historical {scope_type} report"}
+        return {
+            "versions": [_serialize(record, "") for record in visible_versions(historical, actor, db)],
+            "can_manage": False,
+            "can_generate": False,
+            "can_approve": False,
+            "ai_enabled": workspace_settings_service.ai_enabled(db),
+            "has_eligible_evidence": False,
+            "scope_label": f"Historical {scope_type} report",
+        }
     records = _query(db, context).order_by(models.AggregateAIAnalysis.version.desc()).all()
     campaign = db.query(models.Campaign).filter(models.Campaign.id == campaign_id).first()
-    return {"versions": [_serialize(record, context.source_fingerprint) for record in visible_versions(records, actor, db)],
-            **capabilities(actor, db, archived=campaign.is_archived),
-            "has_eligible_evidence": bool(context.evidence), "scope_label": context.scope_label}
+    return {
+        "versions": [_serialize(record, context.source_fingerprint) for record in visible_versions(records, actor, db)],
+        **capabilities(actor, db, archived=campaign.is_archived),
+        "has_eligible_evidence": bool(context.evidence),
+        "scope_label": context.scope_label,
+    }
 
 
-def generate(db: Session, campaign_id: int, scope_type: str, scope_id: int | None, *, actor: models.User,
-             job_id: int | None = None) -> dict:
+def generate(
+    db: Session,
+    campaign_id: int,
+    scope_type: str,
+    scope_id: int | None,
+    *,
+    actor: models.User,
+    job_id: int | None = None,
+) -> dict:
     context = _context(db, campaign_id, scope_type, scope_id, actor)
     _writable(context, db, actor)
     if not context.evidence:
@@ -134,11 +197,19 @@ def generate(db: Session, campaign_id: int, scope_type: str, scope_id: int | Non
     try:
         _lock_campaign(db, campaign_id)
         record = models.AggregateAIAnalysis(
-            campaign_id=campaign_id, scope_type=scope_type, scope_id=scope_id,
-            version=_version(db, context), status="draft", is_current_approved=False,
-            analysis=analysis.model_dump(mode="json"), evidence_summary=_evidence_summary(context, analysis),
-            **ai_trace.trace_fields(db, trace), generated_at=datetime.now(timezone.utc), generated_by_user_id=actor.id,
-            source_fingerprint=context.source_fingerprint, schema_version=1,
+            campaign_id=campaign_id,
+            scope_type=scope_type,
+            scope_id=scope_id,
+            version=_version(db, context),
+            status="draft",
+            is_current_approved=False,
+            analysis=analysis.model_dump(mode="json"),
+            evidence_summary=_evidence_summary(context, analysis),
+            **ai_trace.trace_fields(db, trace),
+            generated_at=datetime.now(timezone.utc),
+            generated_by_user_id=actor.id,
+            source_fingerprint=context.source_fingerprint,
+            schema_version=1,
         )
         _audit_aggregate(db, actor, record, context.scope_label, "generated")
         _commit_generation_result(db, record, job_id)
@@ -149,16 +220,25 @@ def generate(db: Session, campaign_id: int, scope_type: str, scope_id: int | Non
         raise
 
 
-def _locked_context(db: Session, campaign_id: int, scope_type: str, scope_id: int | None,
-                    actor: models.User, permission: str) -> AggregateAnalysisContext:
+def _locked_context(
+    db: Session, campaign_id: int, scope_type: str, scope_id: int | None, actor: models.User, permission: str
+) -> AggregateAnalysisContext:
     _lock_campaign(db, campaign_id)
     context = _context(db, campaign_id, scope_type, scope_id, actor)
     _writable(context, db, actor, permission)
     return context
 
 
-def edit(db: Session, campaign_id: int, scope_type: str, scope_id: int | None, analysis_id: int,
-         content: EmployeeAIAnalysis, *, actor: models.User) -> dict:
+def edit(
+    db: Session,
+    campaign_id: int,
+    scope_type: str,
+    scope_id: int | None,
+    analysis_id: int,
+    content: EmployeeAIAnalysis,
+    *,
+    actor: models.User,
+) -> dict:
     context = _locked_context(db, campaign_id, scope_type, scope_id, actor, GENERATE)
     record = _record(db, context, analysis_id)
     if record.status != "draft":
@@ -168,8 +248,16 @@ def edit(db: Session, campaign_id: int, scope_type: str, scope_id: int | None, a
     if record.source_fingerprint != context.source_fingerprint or not context.evidence:
         raise HTTPException(status_code=409, detail="Outdated analysis; regenerate before editing")
     validated = validate_aggregate_ai_analysis(context, content, check_prose=False)
-    new_record = edited_copy(record, validated, _evidence_summary(context, validated), context.source_fingerprint,
-                             _version(db, context), actor, scope_type=scope_type, scope_id=scope_id)
+    new_record = edited_copy(
+        record,
+        validated,
+        _evidence_summary(context, validated),
+        context.source_fingerprint,
+        _version(db, context),
+        actor,
+        scope_type=scope_type,
+        scope_id=scope_id,
+    )
     db.add(new_record)
     db.flush()
     _audit_aggregate(db, actor, new_record, context.scope_label, "edited")
@@ -178,8 +266,9 @@ def edit(db: Session, campaign_id: int, scope_type: str, scope_id: int | None, a
     return _serialize(new_record, context.source_fingerprint)
 
 
-def approve(db: Session, campaign_id: int, scope_type: str, scope_id: int | None,
-            analysis_id: int, *, actor: models.User) -> dict:
+def approve(
+    db: Session, campaign_id: int, scope_type: str, scope_id: int | None, analysis_id: int, *, actor: models.User
+) -> dict:
     context = _locked_context(db, campaign_id, scope_type, scope_id, actor, APPROVE)
     record = _record(db, context, analysis_id)
     if record.status != "draft":
@@ -190,7 +279,9 @@ def approve(db: Session, campaign_id: int, scope_type: str, scope_id: int | None
         validate_aggregate_ai_analysis(context, EmployeeAIAnalysis.model_validate(record.analysis), check_prose=False)
     except (AnalysisGenerationError, ValueError):
         raise HTTPException(status_code=409, detail="Analysis evidence is no longer valid; regenerate") from None
-    mark_approved(db, record, _query(db, context).filter(models.AggregateAIAnalysis.is_current_approved.is_(True)).first(), actor)
+    mark_approved(
+        db, record, _query(db, context).filter(models.AggregateAIAnalysis.is_current_approved.is_(True)).first(), actor
+    )
     _audit_aggregate(db, actor, record, context.scope_label, "approved")
     db.commit()
     db.refresh(record)

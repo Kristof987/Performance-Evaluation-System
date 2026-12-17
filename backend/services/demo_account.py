@@ -16,6 +16,7 @@ those it created itself. Leave the variable empty to show every campaign.
 
 The checks run on the server, so they hold whatever the browser sends.
 """
+
 import os
 
 from fastapi import HTTPException

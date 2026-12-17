@@ -3,7 +3,12 @@ import { useNavigate } from 'react-router';
 import { ApiRequestError } from '../../../auth/authenticated-api';
 import { errorMessage } from '../../../app/errors';
 import type { Campaign, CampaignDeletionEligibility } from '../campaign.types';
-import { changeCampaignArchive, deleteCampaign, fetchCampaign, fetchCampaignDeletionEligibility } from '../campaign.api';
+import {
+  changeCampaignArchive,
+  deleteCampaign,
+  fetchCampaign,
+  fetchCampaignDeletionEligibility,
+} from '../campaign.api';
 import type { CampaignContext } from './campaign-context';
 
 type Action = 'archive' | 'unarchive' | 'delete';
@@ -30,13 +35,21 @@ export function useCampaignArchive(ctx: CampaignContext, setCampaignError: (mess
     if (eligibilityKey === null) return;
     let cancelled = false;
     fetchCampaignDeletionEligibility(getAccessToken, eligibilityKey.split(':')[0])
-      .then((value) => { if (!cancelled) setEligibility({ key: eligibilityKey, value, error: '' }); })
+      .then((value) => {
+        if (!cancelled) setEligibility({ key: eligibilityKey, value, error: '' });
+      })
       .catch((error: unknown) => {
         if (cancelled) return;
         onAuthError(error);
-        setEligibility({ key: eligibilityKey, value: null, error: errorMessage(error, 'Deletion eligibility could not be loaded.') });
+        setEligibility({
+          key: eligibilityKey,
+          value: null,
+          error: errorMessage(error, 'Deletion eligibility could not be loaded.'),
+        });
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eligibilityKey, getAccessToken]);
 
@@ -47,7 +60,9 @@ export function useCampaignArchive(ctx: CampaignContext, setCampaignError: (mess
   function possible(action: Action) {
     if (!campaign || !ctx.canManage || pending.current) return false;
     if (action === 'delete') return deletable(campaign) && Boolean(deletionEligibility?.can_delete);
-    return (campaign.status === 'paused' || campaign.status === 'closed') && campaign.isArchived === (action === 'unarchive');
+    return (
+      (campaign.status === 'paused' || campaign.status === 'closed') && campaign.isArchived === (action === 'unarchive')
+    );
   }
 
   async function openDestructiveConfirmation(action: Action) {
@@ -68,7 +83,8 @@ export function useCampaignArchive(ctx: CampaignContext, setCampaignError: (mess
         }
       } catch (error) {
         onAuthError(error);
-        if (routeVersion.current === version) ctx.setActionMessage(errorMessage(error, 'Deletion eligibility could not be loaded.'));
+        if (routeVersion.current === version)
+          ctx.setActionMessage(errorMessage(error, 'Deletion eligibility could not be loaded.'));
         return;
       } finally {
         if (routeVersion.current === version) {
@@ -111,7 +127,8 @@ export function useCampaignArchive(ctx: CampaignContext, setCampaignError: (mess
           return;
         }
         await deleteCampaign(getAccessToken, campaign.id);
-        if (routeVersion.current === version) navigate('/campaigns', { replace: true, state: { campaignDeleted: campaign.name } });
+        if (routeVersion.current === version)
+          navigate('/campaigns', { replace: true, state: { campaignDeleted: campaign.name } });
         return;
       }
       const updated = await changeCampaignArchive(getAccessToken, campaign.id, action);
@@ -124,7 +141,10 @@ export function useCampaignArchive(ctx: CampaignContext, setCampaignError: (mess
         await refreshCampaign(version);
       } catch (error) {
         onAuthError(error);
-        if (routeVersion.current === version) ctx.toast.warning('Campaign updated, but its latest details couldn’t refresh. Reload to see the latest status.');
+        if (routeVersion.current === version)
+          ctx.toast.warning(
+            'Campaign updated, but its latest details couldn’t refresh. Reload to see the latest status.',
+          );
       }
     } catch (error) {
       onAuthError(error);
@@ -143,8 +163,13 @@ export function useCampaignArchive(ctx: CampaignContext, setCampaignError: (mess
           if (!refreshed) return;
           if (action === 'delete' && deletable(refreshed)) {
             const latest = await fetchCampaignDeletionEligibility(getAccessToken, campaign.id);
-            if (routeVersion.current === version) setEligibility({ key: `${refreshed.id}:${refreshed.status}`, value: latest, error: '' });
-          } else if (action === 'delete' || !['paused', 'closed'].includes(refreshed.status) || refreshed.isArchived !== (action === 'unarchive')) {
+            if (routeVersion.current === version)
+              setEligibility({ key: `${refreshed.id}:${refreshed.status}`, value: latest, error: '' });
+          } else if (
+            action === 'delete' ||
+            !['paused', 'closed'].includes(refreshed.status) ||
+            refreshed.isArchived !== (action === 'unarchive')
+          ) {
             setDestructiveAction(null);
             ctx.setActionMessage('Campaign state changed. Review its current status before trying again.');
           }
@@ -164,7 +189,11 @@ export function useCampaignArchive(ctx: CampaignContext, setCampaignError: (mess
     deletionEligibility,
     eligibilityError: current?.error ?? '',
     isLoadingEligibility: eligibilityKey !== null && current === null,
-    destructiveAction, destructiveError, isChangingArchive,
-    openDestructiveConfirmation, closeDestructiveConfirmation, handleDestructiveAction,
+    destructiveAction,
+    destructiveError,
+    isChangingArchive,
+    openDestructiveConfirmation,
+    closeDestructiveConfirmation,
+    handleDestructiveAction,
   };
 }

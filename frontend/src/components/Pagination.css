@@ -30,7 +30,9 @@
   cursor: not-allowed;
 }
 
-.pager button:not(:disabled):hover { text-decoration: underline; }
+.pager button:not(:disabled):hover {
+  text-decoration: underline;
+}
 
 .pager span {
   color: var(--color-text-muted);
@@ -38,6 +40,12 @@
 }
 
 @media (max-width: 640px) {
-  .table-footer { align-items: flex-start; flex-direction: column; }
-  .pager { justify-content: space-between; width: 100%; }
+  .table-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .pager {
+    justify-content: space-between;
+    width: 100%;
+  }
 }

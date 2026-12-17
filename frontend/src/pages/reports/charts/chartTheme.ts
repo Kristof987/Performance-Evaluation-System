@@ -22,7 +22,10 @@ export type ChartTheme = Record<keyof typeof TOKENS, string> & { series: string[
 function readTheme(): ChartTheme {
   const style = getComputedStyle(document.documentElement);
   const read = (name: string) => style.getPropertyValue(name).trim();
-  const values = Object.fromEntries(Object.entries(TOKENS).map(([key, name]) => [key, read(name)])) as Record<keyof typeof TOKENS, string>;
+  const values = Object.fromEntries(Object.entries(TOKENS).map(([key, name]) => [key, read(name)])) as Record<
+    keyof typeof TOKENS,
+    string
+  >;
   return {
     ...values,
     series: Array.from({ length: SERIES_COUNT }, (_, index) => read(`--chart-series-${index + 1}`)),
@@ -42,7 +45,13 @@ export function useChartTheme(): ChartTheme {
 
 function rgb(hex: string): [number, number, number] {
   const value = hex.replace('#', '');
-  const full = value.length === 3 ? value.split('').map((part) => part + part).join('') : value;
+  const full =
+    value.length === 3
+      ? value
+          .split('')
+          .map((part) => part + part)
+          .join('')
+      : value;
   const number = Number.parseInt(full, 16);
   return [(number >> 16) & 255, (number >> 8) & 255, number & 255];
 }
@@ -50,7 +59,13 @@ function rgb(hex: string): [number, number, number] {
 function mix(from: string, to: string, amount: number) {
   const a = rgb(from);
   const b = rgb(to);
-  return `#${a.map((channel, index) => Math.round(channel + (b[index] - channel) * amount).toString(16).padStart(2, '0')).join('')}`;
+  return `#${a
+    .map((channel, index) =>
+      Math.round(channel + (b[index] - channel) * amount)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
 }
 
 export function scoreColor(theme: ChartTheme, score: number) {
@@ -70,5 +85,8 @@ export function formatDelta(current: number | null, previous: number | null, dig
   if (current === null || previous === null) return null;
   const delta = current - previous;
   const rounded = Number(delta.toFixed(digits));
-  return { value: rounded, label: `${rounded > 0 ? '+' : rounded < 0 ? '−' : '±'}${Math.abs(rounded).toFixed(digits)}` };
+  return {
+    value: rounded,
+    label: `${rounded > 0 ? '+' : rounded < 0 ? '−' : '±'}${Math.abs(rounded).toFixed(digits)}`,
+  };
 }

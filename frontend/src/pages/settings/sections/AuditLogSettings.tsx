@@ -28,8 +28,16 @@ export default function AuditLogSettings() {
   const [category, setCategory] = useState<AuditCategory | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState('');
-  const { data, error: loadError, reload, setData } = useApiResource((signal) =>
-    fetchAuditLog(getAccessToken, { category, offset: 0, limit: PAGE_SIZE, signal }), [category], 'The audit log could not load.');
+  const {
+    data,
+    error: loadError,
+    reload,
+    setData,
+  } = useApiResource(
+    (signal) => fetchAuditLog(getAccessToken, { category, offset: 0, limit: PAGE_SIZE, signal }),
+    [category],
+    'The audit log could not load.',
+  );
   const entries = data?.entries ?? [];
   const error = loadError || moreError;
   const loading = loadingMore || (!data && !loadError);
@@ -46,31 +54,66 @@ export default function AuditLogSettings() {
     }
   }
 
-  return <section className="card settings-panel" aria-labelledby="audit-title">
-    <div className="settings-panel-header"><h2 id="audit-title">Audit log</h2>
-      <p>Campaign status changes, issued questionnaires and changes to workspace settings, newest first.</p></div>
-    <label className="settings-preference-label" htmlFor="audit-category">Show
-      <select id="audit-category" className="form-control" value={category ?? ''}
-        onChange={(event) => { setMoreError(''); setCategory((event.target.value || null) as AuditCategory | null); }}>
-        <option value="">All events</option>
-        {CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-      </select>
-    </label>
-    {error && <LoadError message={error} onRetry={() => { setMoreError(''); reload(); }} />}
-    {!error && entries.length === 0 && !loading && <p className="settings-note">No events recorded yet.</p>}
-    {entries.length > 0 && <ol className="settings-audit-list">
-      {entries.map((entry) => <li key={entry.id}>
-        <div className="settings-audit-meta">
-          <span className={`settings-badge audit-${entry.category}`}>{labelFor(entry.category)}</span>
-          <time dateTime={entry.occurred_at}>{dates.dateTime(entry.occurred_at, 'Not available')}</time>
-        </div>
-        <p>{entry.summary}</p>
-        <small>{entry.campaign_name && <>{entry.campaign_name} · </>}
-          {entry.is_automatic ? 'Automatic' : entry.actor_name ?? (entry.actor_user_id ? `User #${entry.actor_user_id}` : 'Unknown user')}</small>
-      </li>)}
-    </ol>}
-    {loading && <LoadingState variant="section" label="Loading audit log" />}
-    {data?.has_more && !loading && <button className="btn btn-secondary settings-load-more" type="button" onClick={() => void loadMore()}>
-      Load older entries</button>}
-  </section>;
+  return (
+    <section className="card settings-panel" aria-labelledby="audit-title">
+      <div className="settings-panel-header">
+        <h2 id="audit-title">Audit log</h2>
+        <p>Campaign status changes, issued questionnaires and changes to workspace settings, newest first.</p>
+      </div>
+      <label className="settings-preference-label" htmlFor="audit-category">
+        Show
+        <select
+          id="audit-category"
+          className="form-control"
+          value={category ?? ''}
+          onChange={(event) => {
+            setMoreError('');
+            setCategory((event.target.value || null) as AuditCategory | null);
+          }}
+        >
+          <option value="">All events</option>
+          {CATEGORIES.map((item) => (
+            <option key={item.value} value={item.value}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {error && (
+        <LoadError
+          message={error}
+          onRetry={() => {
+            setMoreError('');
+            reload();
+          }}
+        />
+      )}
+      {!error && entries.length === 0 && !loading && <p className="settings-note">No events recorded yet.</p>}
+      {entries.length > 0 && (
+        <ol className="settings-audit-list">
+          {entries.map((entry) => (
+            <li key={entry.id}>
+              <div className="settings-audit-meta">
+                <span className={`settings-badge audit-${entry.category}`}>{labelFor(entry.category)}</span>
+                <time dateTime={entry.occurred_at}>{dates.dateTime(entry.occurred_at, 'Not available')}</time>
+              </div>
+              <p>{entry.summary}</p>
+              <small>
+                {entry.campaign_name && <>{entry.campaign_name} · </>}
+                {entry.is_automatic
+                  ? 'Automatic'
+                  : (entry.actor_name ?? (entry.actor_user_id ? `User #${entry.actor_user_id}` : 'Unknown user'))}
+              </small>
+            </li>
+          ))}
+        </ol>
+      )}
+      {loading && <LoadingState variant="section" label="Loading audit log" />}
+      {data?.has_more && !loading && (
+        <button className="btn btn-secondary settings-load-more" type="button" onClick={() => void loadMore()}>
+          Load older entries
+        </button>
+      )}
+    </section>
+  );
 }

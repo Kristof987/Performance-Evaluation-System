@@ -5,6 +5,5 @@ export function selfFormMap(data: CampaignSelfEvaluations): Record<number, numbe
 }
 
 export function selfFormsDirty(data: CampaignSelfEvaluations, selected: Record<number, number | null>) {
-  return data.participants.some((person) => !person.locked &&
-    (selected[person.employeeId] ?? null) !== person.formId);
+  return data.participants.some((person) => !person.locked && (selected[person.employeeId] ?? null) !== person.formId);
 }

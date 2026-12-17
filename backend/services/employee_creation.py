@@ -10,11 +10,7 @@ DEFAULT_SYSTEM_ROLE = "Employee"
 
 
 def get_or_create_company_role(role_name: str, db: Session):
-    company_role = (
-        db.query(models.CompanyRole)
-        .filter(func.lower(models.CompanyRole.name) == role_name.lower())
-        .first()
-    )
+    company_role = db.query(models.CompanyRole).filter(func.lower(models.CompanyRole.name) == role_name.lower()).first()
     if company_role is None:
         company_role = models.CompanyRole(name=role_name)
         db.add(company_role)
@@ -34,15 +30,22 @@ def default_system_role(db: Session) -> models.SystemRole:
 
 def employee_username(name: str, email: str, used: set[str]) -> str:
     # The login uses user IDs; username remains unique even when display names repeat: name, email, email-2, ...
-    username = next(candidate for candidate in chain((name, email), (f"{email}-{n}" for n in count(2))) if candidate not in used)
+    username = next(
+        candidate for candidate in chain((name, email), (f"{email}-{n}" for n in count(2))) if candidate not in used
+    )
     used.add(username)
     return username
 
 
 def add_employee(name, email, company_role, system_role, used_usernames, db: Session):
     name = " ".join(name.split())
-    user = models.User(username=employee_username(name, email, used_usernames), email=email,
-                       password_hash="", system_role_id=system_role.id, is_active=True)
+    user = models.User(
+        username=employee_username(name, email, used_usernames),
+        email=email,
+        password_hash="",
+        system_role_id=system_role.id,
+        is_active=True,
+    )
     person = models.Employee(user=user, full_name=name, company_role_id=company_role.id, is_active=True)
     db.add(person)
     return person

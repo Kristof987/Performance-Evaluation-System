@@ -29,8 +29,10 @@ class OpenAIProvider:
             client = OpenAI(api_key=self.settings.api_key, timeout=self.settings.timeout, max_retries=retries)
             response = client.responses.parse(
                 model=self.settings.model,
-                input=[*({"role": "developer", "content": text} for text in instructions),
-                       {"role": "user", "content": user}],
+                input=[
+                    *({"role": "developer", "content": text} for text in instructions),
+                    {"role": "user", "content": user},
+                ],
                 text_format=schema,
                 max_output_tokens=self.settings.max_output_tokens,
                 store=False,  # evaluation data must not be kept as application state at the provider
@@ -53,8 +55,10 @@ class OpenAIProvider:
         parsed = response.output_parsed
         return StructuredResult(
             parsed=validated(schema, parsed) if parsed is not None else None,
-            provider=self.name, model=self.settings.model,
-            input_tokens=_count(usage, "input_tokens"), output_tokens=_count(usage, "output_tokens"),
+            provider=self.name,
+            model=self.settings.model,
+            input_tokens=_count(usage, "input_tokens"),
+            output_tokens=_count(usage, "output_tokens"),
             latency_ms=round((time.monotonic() - started) * 1000),
         )
 

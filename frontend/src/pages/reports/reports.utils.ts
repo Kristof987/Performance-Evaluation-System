@@ -10,7 +10,11 @@ export function completionText(completed: number, total: number) {
   return `${completed} of ${total} evaluations completed`;
 }
 
-export function reportScopeTitle(section: { name: string } | undefined, groups: Array<{ name: string }>, allLabel = 'All groups') {
+export function reportScopeTitle(
+  section: { name: string } | undefined,
+  groups: Array<{ name: string }>,
+  allLabel = 'All groups',
+) {
   return `${section?.name ?? 'All sections'} · ${groups.length ? groups.map((group) => group.name).join(', ') : allLabel}`;
 }
 

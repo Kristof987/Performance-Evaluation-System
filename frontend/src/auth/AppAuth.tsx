@@ -9,12 +9,18 @@ const noAuth0: AccessTokenGetter = async () => {
 };
 
 export function UnconfiguredAppAuthProvider({ children }: { children: ReactNode }) {
-  return <AppAuthContext.Provider value={{
-    state: { status: 'unauthenticated', mode: 'auth0' },
-    signOut: () => undefined,
-    retryAuth0: () => undefined,
-    getAccessToken: noAuth0,
-  }}>{children}</AppAuthContext.Provider>;
+  return (
+    <AppAuthContext.Provider
+      value={{
+        state: { status: 'unauthenticated', mode: 'auth0' },
+        signOut: () => undefined,
+        retryAuth0: () => undefined,
+        getAccessToken: noAuth0,
+      }}
+    >
+      {children}
+    </AppAuthContext.Provider>
+  );
 }
 
 export function Auth0AppAuthProvider({ children }: { children: ReactNode }) {
@@ -51,21 +57,30 @@ export function Auth0AppAuthProvider({ children }: { children: ReactNode }) {
         let next: AppAuthState;
         if (result.status === 'unlinked') next = { status: 'unlinked', mode: 'auth0' };
         else if (result.status === 'forbidden') next = { status: 'error', mode: 'auth0', reason: 'forbidden' };
-        else if (result.status === 'linked' && result.user.is_active && result.user.employee?.is_active
-          && result.user.system_role_name && Array.isArray(result.user.permissions)) {
+        else if (
+          result.status === 'linked' &&
+          result.user.is_active &&
+          result.user.employee?.is_active &&
+          result.user.system_role_name &&
+          Array.isArray(result.user.permissions)
+        ) {
           next = { status: 'authenticated', mode: 'auth0', user: { ...result.user, employee: result.user.employee } };
         } else next = { status: 'error', mode: 'auth0', reason: 'forbidden' };
         setResolution({ subject: user?.sub, result: next });
       })
       .catch(() => {
-        if (active) setResolution({ subject: user?.sub, result: { status: 'error', mode: 'auth0', reason: 'network' } });
+        if (active)
+          setResolution({ subject: user?.sub, result: { status: 'error', mode: 'auth0', reason: 'network' } });
       });
-    return () => { active = false; controller.abort(); };
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, [isAuthenticated, user?.sub, getAuth0AccessToken, attempt]);
 
   let state: AppAuthState;
-  if (isAuthenticated) state = resolution?.subject === user?.sub && resolution
-    ? resolution.result : { status: 'loading', mode: 'auth0' };
+  if (isAuthenticated)
+    state = resolution?.subject === user?.sub && resolution ? resolution.result : { status: 'loading', mode: 'auth0' };
   else if (isLoading) state = { status: 'loading', mode: 'auth0' };
   else if (error) state = { status: 'error', mode: 'auth0', reason: 'sdk' };
   else state = { status: 'unauthenticated', mode: 'auth0' };
@@ -81,5 +96,9 @@ export function Auth0AppAuthProvider({ children }: { children: ReactNode }) {
     setAttempt((current) => current + 1);
   }
 
-  return <AppAuthContext.Provider value={{ state, signOut, retryAuth0, getAccessToken: getAuth0AccessToken }}>{children}</AppAuthContext.Provider>;
+  return (
+    <AppAuthContext.Provider value={{ state, signOut, retryAuth0, getAccessToken: getAuth0AccessToken }}>
+      {children}
+    </AppAuthContext.Provider>
+  );
 }

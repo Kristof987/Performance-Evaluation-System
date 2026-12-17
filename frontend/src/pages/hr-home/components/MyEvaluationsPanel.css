@@ -7,9 +7,16 @@
   width: 100%;
 }
 
-.my-evaluations-main { gap: 20px; }
-.my-evaluations-page-heading h1 { margin: 0 0 6px; }
-.my-evaluations-page-heading p { color: var(--color-text-secondary); margin: 0; }
+.my-evaluations-main {
+  gap: 20px;
+}
+.my-evaluations-page-heading h1 {
+  margin: 0 0 6px;
+}
+.my-evaluations-page-heading p {
+  color: var(--color-text-secondary);
+  margin: 0;
+}
 
 .my-evaluations-filters {
   display: flex;
@@ -73,7 +80,10 @@
   border-top: 1px solid var(--color-border);
   display: grid;
   gap: 16px;
-  grid-template-columns: minmax(180px, 1.1fr) minmax(240px, 1.5fr) minmax(100px, 0.55fr) minmax(100px, 0.55fr) minmax(108px, auto);
+  grid-template-columns: minmax(180px, 1.1fr) minmax(240px, 1.5fr) minmax(100px, 0.55fr) minmax(100px, 0.55fr) minmax(
+      108px,
+      auto
+    );
   min-height: 58px;
   padding: 11px 0;
 }
@@ -144,17 +154,44 @@
     display: none;
   }
 
-  .my-evaluation-title, .my-evaluation-context, .my-evaluation-due { grid-column: 1; }
-  .my-evaluation-status { grid-column: 2; grid-row: 1; }
-  .my-evaluation-action { grid-column: 2; grid-row: 2 / span 2; }
+  .my-evaluation-title,
+  .my-evaluation-context,
+  .my-evaluation-due {
+    grid-column: 1;
+  }
+  .my-evaluation-status {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .my-evaluation-action {
+    grid-column: 2;
+    grid-row: 2 / span 2;
+  }
 }
 
 @media (max-width: 640px) {
-  .my-evaluations-heading { flex-wrap: wrap; }
-  .my-evaluations-count { align-items: flex-start; text-align: left; }
-  .my-evaluations-filters label { flex: 1 1 100%; }
-  .my-evaluation-row { grid-template-columns: minmax(0, 1fr); }
-  .my-evaluation-title, .my-evaluation-context, .my-evaluation-due,
-  .my-evaluation-status, .my-evaluation-action { grid-column: 1; grid-row: auto; }
-  .my-evaluation-action { justify-content: flex-start; }
+  .my-evaluations-heading {
+    flex-wrap: wrap;
+  }
+  .my-evaluations-count {
+    align-items: flex-start;
+    text-align: left;
+  }
+  .my-evaluations-filters label {
+    flex: 1 1 100%;
+  }
+  .my-evaluation-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .my-evaluation-title,
+  .my-evaluation-context,
+  .my-evaluation-due,
+  .my-evaluation-status,
+  .my-evaluation-action {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .my-evaluation-action {
+    justify-content: flex-start;
+  }
 }

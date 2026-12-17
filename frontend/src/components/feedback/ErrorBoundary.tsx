@@ -23,16 +23,27 @@ export default class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (!this.state.failed) return this.props.children;
-    return <main className="page-crash" role="alert">
-      <div className="page-crash-card">
-        <span className="page-crash-icon"><AlertTriangle size={20} aria-hidden="true" /></span>
-        <h1>This page couldn’t be shown</h1>
-        <p>Something went wrong while displaying it. Your saved data isn’t affected. Reload the page, or go back to your dashboard.</p>
-        <div className="page-crash-actions">
-          <a className="btn btn-secondary" href={this.props.homePath}>Go to dashboard</a>
-          <button className="btn btn-primary" type="button" onClick={() => window.location.reload()}>Reload page</button>
+    return (
+      <main className="page-crash" role="alert">
+        <div className="page-crash-card">
+          <span className="page-crash-icon">
+            <AlertTriangle size={20} aria-hidden="true" />
+          </span>
+          <h1>This page couldn’t be shown</h1>
+          <p>
+            Something went wrong while displaying it. Your saved data isn’t affected. Reload the page, or go back to
+            your dashboard.
+          </p>
+          <div className="page-crash-actions">
+            <a className="btn btn-secondary" href={this.props.homePath}>
+              Go to dashboard
+            </a>
+            <button className="btn btn-primary" type="button" onClick={() => window.location.reload()}>
+              Reload page
+            </button>
+          </div>
         </div>
-      </div>
-    </main>;
+      </main>
+    );
   }
 }

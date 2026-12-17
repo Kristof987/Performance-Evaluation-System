@@ -8,14 +8,21 @@ type Loaded<T> = { key: string; data: T | null; error: string; failure: unknown 
  * Pass `null` as the loader while the request cannot be made yet. With `keepPrevious` the last data stays
  * visible while data for new deps loads (e.g. a filtered table), instead of reading as loading.
  */
-export function useApiResource<T>(load: ((signal: AbortSignal) => Promise<T>) | null, deps: unknown[],
-  fallback = 'Data could not be loaded.', keepPrevious = false) {
+export function useApiResource<T>(
+  load: ((signal: AbortSignal) => Promise<T>) | null,
+  deps: unknown[],
+  fallback = 'Data could not be loaded.',
+  keepPrevious = false,
+) {
   const key = JSON.stringify(deps);
   const [state, setState] = useState<Loaded<T>>({ key: '', data: null, error: '', failure: null });
   const [attempt, setAttempt] = useState(0);
   const loader = useRef(load);
   const message = useRef(fallback);
-  useEffect(() => { loader.current = load; message.current = fallback; });
+  useEffect(() => {
+    loader.current = load;
+    message.current = fallback;
+  });
   const enabled = load !== null;
 
   useEffect(() => {
@@ -23,12 +30,15 @@ export function useApiResource<T>(load: ((signal: AbortSignal) => Promise<T>) | 
     if (!run) return undefined;
     const controller = new AbortController();
     run(controller.signal).then(
-      (data) => { if (!controller.signal.aborted) setState({ key, data, error: '', failure: null }); },
+      (data) => {
+        if (!controller.signal.aborted) setState({ key, data, error: '', failure: null });
+      },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         const error = failure instanceof Error ? failure.message : message.current;
         setState((current) => ({ key, data: current.key === key ? current.data : null, error, failure }));
-      });
+      },
+    );
     return () => controller.abort();
   }, [key, attempt, enabled]);
 
@@ -38,7 +48,10 @@ export function useApiResource<T>(load: ((signal: AbortSignal) => Promise<T>) | 
     loading: enabled && !current,
     error: current ? state.error : '',
     failure: current ? state.failure : null,
-    reload: () => { setState((value) => value.error ? { key: '', data: null, error: '', failure: null } : value); setAttempt((value) => value + 1); },
+    reload: () => {
+      setState((value) => (value.error ? { key: '', data: null, error: '', failure: null } : value));
+      setAttempt((value) => value + 1);
+    },
     setData: (data: T) => setState({ key, data, error: '', failure: null }),
   };
 }

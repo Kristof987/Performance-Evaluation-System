@@ -4,17 +4,27 @@ import type { Employee } from './people.api';
 export type SortKey = 'name' | 'role' | 'groups' | 'status' | 'signIn';
 export type Sort = { key: SortKey; direction: 'asc' | 'desc' };
 
-export const SORT_COLUMNS: Array<[SortKey, string]> = [['name', 'Employee'], ['role', 'Role'], ['groups', 'Groups'], ['status', 'Status'], ['signIn', 'Sign-in']];
+export const SORT_COLUMNS: Array<[SortKey, string]> = [
+  ['name', 'Employee'],
+  ['role', 'Role'],
+  ['groups', 'Groups'],
+  ['status', 'Status'],
+  ['signIn', 'Sign-in'],
+];
 const SORT_KEYS = SORT_COLUMNS.map(([key]) => key);
 
 export function parseSort(raw: string): Sort | null {
   const [key, direction] = raw.split('-');
   return SORT_KEYS.includes(key as SortKey) && (direction === 'asc' || direction === 'desc')
-    ? { key: key as SortKey, direction } : null;
+    ? { key: key as SortKey, direction }
+    : null;
 }
 
 export const SIGN_IN_BADGES: Record<Employee['signIn'], string> = {
-  'Signed in': 'badge-success', Invited: 'badge-primary', 'Invitation failed': 'badge-danger', 'Not invited': 'badge-neutral',
+  'Signed in': 'badge-success',
+  Invited: 'badge-primary',
+  'Invitation failed': 'badge-danger',
+  'Not invited': 'badge-neutral',
 };
 
 export type Page<T> = {

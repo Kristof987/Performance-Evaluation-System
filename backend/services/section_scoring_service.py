@@ -88,14 +88,21 @@ def score_evaluation(assignment: models.FilledForm) -> EvaluationSections | None
             if bounds is not None and value is not None and (rating := normalize_rating(value, *bounds)) is not None:
                 by_section[section_id].append(rating)
     return EvaluationSections(
-        assignment.id, assignment.campaign_id, assignment.evaluator_id, assignment.evaluatee_id,
-        assignment.company_group_id, assignment.finish_date, snapshot_section_ids(assignment.form_snapshot),
+        assignment.id,
+        assignment.campaign_id,
+        assignment.evaluator_id,
+        assignment.evaluatee_id,
+        assignment.company_group_id,
+        assignment.finish_date,
+        snapshot_section_ids(assignment.form_snapshot),
         {section_id: mean(ratings) for section_id, ratings in by_section.items()},
         assignment.evaluatee_company_role_id,
     )
 
 
-def _reviewer_sections(evaluations: Sequence[EvaluationSections], evaluatee_id: int) -> tuple[dict[int, dict[int, float]], dict[int, dict[int, float]]]:
+def _reviewer_sections(
+    evaluations: Sequence[EvaluationSections], evaluatee_id: int
+) -> tuple[dict[int, dict[int, float]], dict[int, dict[int, float]]]:
     peer: dict[int, dict[int, float]] = defaultdict(dict)
     self_scores: dict[int, dict[int, float]] = defaultdict(dict)
     for evaluation in evaluations:
@@ -115,13 +122,19 @@ def _release(value: float | None, count: int, minimum: int) -> ScoreResult:
 
 
 def _overall(sections: Mapping[int, ScoreResult]) -> ScoreResult:
-    available = [result.score for result in sections.values() if result.availability == "available" and result.score is not None]
+    available = [
+        result.score for result in sections.values() if result.availability == "available" and result.score is not None
+    ]
     if available:
         return ScoreResult(mean(available), "available", len(available))
-    return ScoreResult(None, "suppressed" if any(result.availability == "suppressed" for result in sections.values()) else "no_data")
+    return ScoreResult(
+        None, "suppressed" if any(result.availability == "suppressed" for result in sections.values()) else "no_data"
+    )
 
 
-def _section_results(section_ids: set[int], values: Mapping[int, Collection[float]], minimum: int) -> dict[int, ScoreResult]:
+def _section_results(
+    section_ids: set[int], values: Mapping[int, Collection[float]], minimum: int
+) -> dict[int, ScoreResult]:
     results = {}
     for section_id in section_ids:
         scores = values.get(section_id)
@@ -129,16 +142,30 @@ def _section_results(section_ids: set[int], values: Mapping[int, Collection[floa
     return results
 
 
-def employee_scores(evaluations: Sequence[EvaluationSections], campaign_id: int, evaluatee_id: int, *, aggregate_access: bool = False) -> EmployeeScores:
-    scoped = [evaluation for evaluation in evaluations if evaluation.campaign_id == campaign_id and evaluation.evaluatee_id == evaluatee_id]
+def employee_scores(
+    evaluations: Sequence[EvaluationSections], campaign_id: int, evaluatee_id: int, *, aggregate_access: bool = False
+) -> EmployeeScores:
+    scoped = [
+        evaluation
+        for evaluation in evaluations
+        if evaluation.campaign_id == campaign_id and evaluation.evaluatee_id == evaluatee_id
+    ]
     section_ids = set().union(*(evaluation.section_ids for evaluation in scoped)) if scoped else set()
     peer, self_values = _reviewer_sections(scoped, evaluatee_id)
-    peer_sections = _section_results(section_ids, {section_id: list(reviewers.values()) for section_id, reviewers in peer.items()}, 1 if aggregate_access else reporting_service.min_individual_peer_reviewers())
-    self_sections = _section_results(section_ids, {section_id: list(reviewers.values()) for section_id, reviewers in self_values.items()}, 1)
+    peer_sections = _section_results(
+        section_ids,
+        {section_id: list(reviewers.values()) for section_id, reviewers in peer.items()},
+        1 if aggregate_access else reporting_service.min_individual_peer_reviewers(),
+    )
+    self_sections = _section_results(
+        section_ids, {section_id: list(reviewers.values()) for section_id, reviewers in self_values.items()}, 1
+    )
     return EmployeeScores(evaluatee_id, peer_sections, self_sections, _overall(peer_sections), _overall(self_sections))
 
 
-def _aggregate(evaluations: Sequence[EvaluationSections], minimum_evaluatees: int, *, aggregate_access: bool = False) -> AggregateScores:
+def _aggregate(
+    evaluations: Sequence[EvaluationSections], minimum_evaluatees: int, *, aggregate_access: bool = False
+) -> AggregateScores:
     values: dict[int, list[float]] = defaultdict(list)
     unsafe_sections: set[int] = set()
     section_ids = set().union(*(evaluation.section_ids for evaluation in evaluations)) if evaluations else set()
@@ -151,16 +178,28 @@ def _aggregate(evaluations: Sequence[EvaluationSections], minimum_evaluatees: in
             if not aggregate_access and len(reviewers) < reporting_service.min_individual_peer_reviewers():
                 unsafe_sections.add(section_id)
     sections = _section_results(section_ids, values, minimum_evaluatees)
-    sections = {section_id: ScoreResult(None, "suppressed") if section_id in unsafe_sections and result.availability == "available" else result
-                for section_id, result in sections.items()}
+    sections = {
+        section_id: ScoreResult(None, "suppressed")
+        if section_id in unsafe_sections and result.availability == "available"
+        else result
+        for section_id, result in sections.items()
+    }
     return AggregateScores(sections, _overall(sections))
 
 
-def campaign_scores(evaluations: Sequence[EvaluationSections], campaign_id: int, *, aggregate_access: bool = False) -> AggregateScores:
-    return _aggregate([evaluation for evaluation in evaluations if evaluation.campaign_id == campaign_id], 1 if aggregate_access else reporting_service.min_aggregate_evaluatees(), aggregate_access=aggregate_access)
+def campaign_scores(
+    evaluations: Sequence[EvaluationSections], campaign_id: int, *, aggregate_access: bool = False
+) -> AggregateScores:
+    return _aggregate(
+        [evaluation for evaluation in evaluations if evaluation.campaign_id == campaign_id],
+        1 if aggregate_access else reporting_service.min_aggregate_evaluatees(),
+        aggregate_access=aggregate_access,
+    )
 
 
-def _cohort_scores(evaluations: Sequence[EvaluationSections], campaign_id: int, key, *, aggregate_access: bool) -> dict[int, AggregateScores]:
+def _cohort_scores(
+    evaluations: Sequence[EvaluationSections], campaign_id: int, key, *, aggregate_access: bool
+) -> dict[int, AggregateScores]:
     scoped = [evaluation for evaluation in evaluations if evaluation.campaign_id == campaign_id]
     results = {}
     for cohort_id in {cohort_id for evaluation in scoped if (cohort_id := key(evaluation)) is not None}:
@@ -169,19 +208,37 @@ def _cohort_scores(evaluations: Sequence[EvaluationSections], campaign_id: int, 
             results[cohort_id] = _aggregate(cohort, 1, aggregate_access=True)
         else:
             results[cohort_id] = suppress_small_complements(
-                _aggregate(cohort, reporting_service.min_aggregate_evaluatees()), scoped, cohort)
+                _aggregate(cohort, reporting_service.min_aggregate_evaluatees()), scoped, cohort
+            )
     return results
 
 
-def group_scores(evaluations: Sequence[EvaluationSections], campaign_id: int, *, aggregate_access: bool = False) -> dict[int, AggregateScores]:
-    return _cohort_scores(evaluations, campaign_id, lambda evaluation: evaluation.company_group_id, aggregate_access=aggregate_access)
+def group_scores(
+    evaluations: Sequence[EvaluationSections], campaign_id: int, *, aggregate_access: bool = False
+) -> dict[int, AggregateScores]:
+    return _cohort_scores(
+        evaluations, campaign_id, lambda evaluation: evaluation.company_group_id, aggregate_access=aggregate_access
+    )
 
 
-def role_scores(evaluations: Sequence[EvaluationSections], campaign_id: int, evaluatee_roles: Mapping[int, int], *, aggregate_access: bool = False) -> dict[int, AggregateScores]:
-    return _cohort_scores(evaluations, campaign_id, lambda evaluation: role_of(evaluation, evaluatee_roles), aggregate_access=aggregate_access)
+def role_scores(
+    evaluations: Sequence[EvaluationSections],
+    campaign_id: int,
+    evaluatee_roles: Mapping[int, int],
+    *,
+    aggregate_access: bool = False,
+) -> dict[int, AggregateScores]:
+    return _cohort_scores(
+        evaluations,
+        campaign_id,
+        lambda evaluation: role_of(evaluation, evaluatee_roles),
+        aggregate_access=aggregate_access,
+    )
 
 
-def suppress_small_complements(aggregate: AggregateScores, population: Sequence[EvaluationSections], cohort: Sequence[EvaluationSections]) -> AggregateScores:
+def suppress_small_complements(
+    aggregate: AggregateScores, population: Sequence[EvaluationSections], cohort: Sequence[EvaluationSections]
+) -> AggregateScores:
     """Withhold a cohort's Section when the campaign outside it has fewer than the minimum evaluatees.
 
     Group leaders see the campaign average next to their groups; campaign minus cohort would
@@ -192,8 +249,15 @@ def suppress_small_complements(aggregate: AggregateScores, population: Sequence[
     for section_id, result in sections.items():
         if result.availability != "available":
             continue
-        remaining = len({item.evaluatee_id for item in population if item.assignment_id not in included_assignments
-                         and item.evaluator_id != item.evaluatee_id and section_id in item.sections})
+        remaining = len(
+            {
+                item.evaluatee_id
+                for item in population
+                if item.assignment_id not in included_assignments
+                and item.evaluator_id != item.evaluatee_id
+                and section_id in item.sections
+            }
+        )
         if 0 < remaining < reporting_service.min_aggregate_evaluatees():
             sections[section_id] = ScoreResult(None, "suppressed")
     return AggregateScores(sections, _overall(sections))

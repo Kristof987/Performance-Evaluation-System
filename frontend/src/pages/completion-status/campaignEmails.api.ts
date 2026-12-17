@@ -22,7 +22,7 @@ export type CampaignEmailOverview = {
 
 type ManualReminderResult = { sent: number; failed: number; skipped_recently_reminded: number };
 
-const request = <T,>(getAccessToken: AccessTokenGetter, path: string, init: RequestInit & { json?: unknown } = {}) =>
+const request = <T>(getAccessToken: AccessTokenGetter, path: string, init: RequestInit & { json?: unknown } = {}) =>
   apiRequest<T>(getAccessToken, path, { fallback: 'Campaign emails could not be updated.', ...init });
 const json = (method: string, body: unknown) => ({ method, json: body });
 
@@ -30,10 +30,16 @@ export const fetchCampaignEmails = (getAccessToken: AccessTokenGetter, campaignI
   request<CampaignEmailOverview>(getAccessToken, `/campaigns/${campaignId}/emails`, { signal });
 
 export const addCampaignReminder = (getAccessToken: AccessTokenGetter, campaignId: number, daysBeforeEnd: number) =>
-  request<CampaignEmailOverview>(getAccessToken, `/campaigns/${campaignId}/emails/reminders`, json('POST', { days_before_end: daysBeforeEnd }));
+  request<CampaignEmailOverview>(
+    getAccessToken,
+    `/campaigns/${campaignId}/emails/reminders`,
+    json('POST', { days_before_end: daysBeforeEnd }),
+  );
 
 export const deleteCampaignReminder = (getAccessToken: AccessTokenGetter, campaignId: number, daysBeforeEnd: number) =>
-  request<CampaignEmailOverview>(getAccessToken, `/campaigns/${campaignId}/emails/reminders/${daysBeforeEnd}`, { method: 'DELETE' });
+  request<CampaignEmailOverview>(getAccessToken, `/campaigns/${campaignId}/emails/reminders/${daysBeforeEnd}`, {
+    method: 'DELETE',
+  });
 
 export const resetCampaignReminders = (getAccessToken: AccessTokenGetter, campaignId: number) =>
   request<CampaignEmailOverview>(getAccessToken, `/campaigns/${campaignId}/emails/reminders/reset`, { method: 'POST' });
@@ -55,8 +61,11 @@ export const setLaunchEmail = (getAccessToken: AccessTokenGetter, campaignId: nu
   request<CampaignEmailOverview>(getAccessToken, `/campaigns/${campaignId}/emails/launch`, json('PUT', { enabled }));
 
 export const sendReminderNow = (getAccessToken: AccessTokenGetter, campaignId: number, employeeIds?: number[]) =>
-  request<ManualReminderResult>(getAccessToken, `/campaigns/${campaignId}/emails/send`,
-    json('POST', employeeIds ? { employee_ids: employeeIds } : {}));
+  request<ManualReminderResult>(
+    getAccessToken,
+    `/campaigns/${campaignId}/emails/send`,
+    json('POST', employeeIds ? { employee_ids: employeeIds } : {}),
+  );
 
 export function reminderDayLabel(days: number) {
   return days === 0 ? 'On the last day' : `${days} ${days === 1 ? 'day' : 'days'} before the end`;

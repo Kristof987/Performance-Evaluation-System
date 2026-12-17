@@ -38,4 +38,7 @@
   }
 }
 
-.campaign-page .campaign-name-error { color: var(--color-danger); font-size: 13px; }
+.campaign-page .campaign-name-error {
+  color: var(--color-danger);
+  font-size: 13px;
+}

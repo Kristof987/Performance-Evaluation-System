@@ -38,7 +38,9 @@ def _subject_query(db: Session, campaign_id: int, scope_type: str, scope_id: int
     )
 
 
-def _check_can_generate(db: Session, campaign_id: int, scope_type: str, scope_id: int | None, actor: models.User) -> None:
+def _check_can_generate(
+    db: Session, campaign_id: int, scope_type: str, scope_id: int | None, actor: models.User
+) -> None:
     if scope_type == "employee":
         context = build_employee_analysis_context(db, campaign_id, scope_id, actor=actor)
         has_evidence = bool(context.evidence_references)
@@ -51,9 +53,15 @@ def _check_can_generate(db: Session, campaign_id: int, scope_type: str, scope_id
 
 
 def _serialize(job: models.AIAnalysisGenerationJob) -> dict:
-    return {"id": job.id, "status": job.status, "analysis_id": job.analysis_id,
-            "error_code": job.error_code, "created_at": job.created_at,
-            "started_at": job.started_at, "finished_at": job.finished_at}
+    return {
+        "id": job.id,
+        "status": job.status,
+        "analysis_id": job.analysis_id,
+        "error_code": job.error_code,
+        "created_at": job.created_at,
+        "started_at": job.started_at,
+        "finished_at": job.finished_at,
+    }
 
 
 def start(db: Session, campaign_id: int, scope_type: str, scope_id: int | None, *, actor: models.User) -> dict:
@@ -61,12 +69,18 @@ def start(db: Session, campaign_id: int, scope_type: str, scope_id: int | None, 
     demo_account.require_not_demo(actor)  # every generation is a paid provider call
     _check_can_generate(db, campaign_id, scope_type, scope_id, actor)
     workspace_settings_service.require_ai_enabled(db)
-    active = _subject_query(db, campaign_id, scope_type, scope_id).filter(models.AIAnalysisGenerationJob.status.in_(ACTIVE))
+    active = _subject_query(db, campaign_id, scope_type, scope_id).filter(
+        models.AIAnalysisGenerationJob.status.in_(ACTIVE)
+    )
     if (existing := active.first()) is not None:
         return _serialize(existing)
     job = models.AIAnalysisGenerationJob(
-        campaign_id=campaign_id, scope_type=scope_type, scope_id=scope_id,
-        status="queued", requested_by_user_id=actor.id, created_at=datetime.now(timezone.utc),
+        campaign_id=campaign_id,
+        scope_type=scope_type,
+        scope_id=scope_id,
+        status="queued",
+        requested_by_user_id=actor.id,
+        created_at=datetime.now(timezone.utc),
     )
     db.add(job)
     try:
@@ -78,12 +92,22 @@ def start(db: Session, campaign_id: int, scope_type: str, scope_id: int | None, 
     return _serialize(job)
 
 
-def status(db: Session, campaign_id: int, scope_type: str, scope_id: int | None,
-           *, actor: models.User, job_id: int | None = None) -> dict | None:
+def status(
+    db: Session,
+    campaign_id: int,
+    scope_type: str,
+    scope_id: int | None,
+    *,
+    actor: models.User,
+    job_id: int | None = None,
+) -> dict | None:
     reporting_service.require_reports_access(campaign_id, actor, db)
     query = _subject_query(db, campaign_id, scope_type, scope_id)
-    job = (query.filter(models.AIAnalysisGenerationJob.id == job_id).first() if job_id is not None
-           else query.order_by(models.AIAnalysisGenerationJob.id.desc()).first())
+    job = (
+        query.filter(models.AIAnalysisGenerationJob.id == job_id).first()
+        if job_id is not None
+        else query.order_by(models.AIAnalysisGenerationJob.id.desc()).first()
+    )
     if job_id is not None and job is None:
         raise HTTPException(status_code=404, detail="Generation job not found")
     return _serialize(job) if job else None
@@ -102,8 +126,12 @@ def _error_code(error: Exception) -> str:
     if isinstance(error, AnalysisGenerationError):
         return error.code
     if isinstance(error, HTTPException):
-        return {403: "authorization_changed", 404: "scope_unavailable", 409: "generation_conflict",
-                422: "insufficient_analysis_data"}.get(error.status_code, "analysis_generation_failed")
+        return {
+            403: "authorization_changed",
+            404: "scope_unavailable",
+            409: "generation_conflict",
+            422: "insufficient_analysis_data",
+        }.get(error.status_code, "analysis_generation_failed")
     return "analysis_generation_failed"
 
 
@@ -132,8 +160,12 @@ def _execute(job_id: int) -> None:
 
 
 def _next_job(db: Session) -> int | None:
-    job = db.query(models.AIAnalysisGenerationJob).filter(
-        models.AIAnalysisGenerationJob.status == "queued").order_by(models.AIAnalysisGenerationJob.id).first()
+    job = (
+        db.query(models.AIAnalysisGenerationJob)
+        .filter(models.AIAnalysisGenerationJob.status == "queued")
+        .order_by(models.AIAnalysisGenerationJob.id)
+        .first()
+    )
     if job is None:
         db.rollback()
         return None
@@ -146,7 +178,8 @@ def _next_job(db: Session) -> int | None:
 def _recover_interrupted() -> None:
     with SessionLocal() as db:
         db.query(models.AIAnalysisGenerationJob).filter(models.AIAnalysisGenerationJob.status == "running").update(
-            {"status": "failed", "error_code": "worker_interrupted", "finished_at": datetime.now(timezone.utc)})
+            {"status": "failed", "error_code": "worker_interrupted", "finished_at": datetime.now(timezone.utc)}
+        )
         db.commit()
 
 

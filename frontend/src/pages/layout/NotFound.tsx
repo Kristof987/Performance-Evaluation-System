@@ -15,13 +15,22 @@ export default function NotFound() {
     return <Navigate to="/" state={{ from: location.pathname + location.search + location.hash }} replace />;
   }
   const dashboard = getAuthenticatedDashboardPath(state.user.permissions);
-  return <AppLayout activePage={dashboard === '/hr-home' ? 'hr-home' : 'employee-home'} pageClassName="auth0-transition-page">
-    <div className="main-content auth0-transition-content">
-      <h1>Page not found</h1>
-      <section className="card auth0-transition-card">
-        <p>There is no page at <code>{location.pathname}</code>. The link may be mistyped, or the page may have moved.</p>
-        <Link className="btn btn-primary" to={dashboard} replace>Back to dashboard</Link>
-      </section>
-    </div>
-  </AppLayout>;
+  return (
+    <AppLayout
+      activePage={dashboard === '/hr-home' ? 'hr-home' : 'employee-home'}
+      pageClassName="auth0-transition-page"
+    >
+      <div className="main-content auth0-transition-content">
+        <h1>Page not found</h1>
+        <section className="card auth0-transition-card">
+          <p>
+            There is no page at <code>{location.pathname}</code>. The link may be mistyped, or the page may have moved.
+          </p>
+          <Link className="btn btn-primary" to={dashboard} replace>
+            Back to dashboard
+          </Link>
+        </section>
+      </div>
+    </AppLayout>
+  );
 }

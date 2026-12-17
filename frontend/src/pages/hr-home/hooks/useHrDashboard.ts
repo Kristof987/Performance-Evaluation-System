@@ -8,9 +8,16 @@ export function useHrDashboard() {
   const { getAccessToken, retryAuth0 } = useAppAuth();
   // Undefined lets the server pick the campaign to show first.
   const [requestedCampaignId, selectCampaign] = useState<number | undefined>(undefined);
-  const { data, error, loading } = useApiResource((signal) => fetchDashboard(getAccessToken, requestedCampaignId, signal)
-    .catch((cause: unknown) => { if (cause instanceof ApiAccessError) retryAuth0(); throw cause; }),
-  [requestedCampaignId], 'Dashboard could not be loaded.', true);
+  const { data, error, loading } = useApiResource(
+    (signal) =>
+      fetchDashboard(getAccessToken, requestedCampaignId, signal).catch((cause: unknown) => {
+        if (cause instanceof ApiAccessError) retryAuth0();
+        throw cause;
+      }),
+    [requestedCampaignId],
+    'Dashboard could not be loaded.',
+    true,
+  );
   const campaigns = data?.campaigns ?? [];
 
   return {

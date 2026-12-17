@@ -19,8 +19,12 @@ from services.form_snapshot_service import snapshot_form_name
 from services.question_analytics_service import _options
 from services.section_scoring_service import rating_range
 
-ANSWER_STATUSES = (models.CampaignStatus.ACTIVE, models.CampaignStatus.REVIEW,
-                   models.CampaignStatus.PAUSED, models.CampaignStatus.CLOSED)
+ANSWER_STATUSES = (
+    models.CampaignStatus.ACTIVE,
+    models.CampaignStatus.REVIEW,
+    models.CampaignStatus.PAUSED,
+    models.CampaignStatus.CLOSED,
+)
 OTHER_QUESTIONS = "Other questions"
 
 
@@ -50,8 +54,10 @@ def build_answers_index(campaign_id: int, actor: models.User, db: Session) -> di
     counts: dict[int, dict[str, int | bool]] = {}
     for row in rows:
         assignment = row[0]
-        entry = counts.setdefault(assignment.evaluatee_id, {"self_assigned": False, "self_submitted": False,
-                                                             "peer_assigned": 0, "peer_submitted": 0})
+        entry = counts.setdefault(
+            assignment.evaluatee_id,
+            {"self_assigned": False, "self_submitted": False, "peer_assigned": 0, "peer_submitted": 0},
+        )
         if _is_self(assignment):
             entry["self_assigned"] = True
             entry["self_submitted"] = entry["self_submitted"] or _submitted(row)
@@ -59,18 +65,32 @@ def build_answers_index(campaign_id: int, actor: models.User, db: Session) -> di
             entry["peer_assigned"] += 1
             entry["peer_submitted"] += int(_submitted(row))
     people = db.query(models.Employee).filter(models.Employee.id.in_(counts)).all() if counts else []
-    employees = sorted(({"employee_id": person.id, "employee_name": person.full_name, **counts[person.id]} for person in people),
-                       key=lambda item: (item["employee_name"].casefold(), item["employee_id"]))
-    return {"campaign_id": campaign.id, "min_peer_reviewers": reporting_service.min_individual_peer_reviewers(),
-            "employees": employees}
+    employees = sorted(
+        ({"employee_id": person.id, "employee_name": person.full_name, **counts[person.id]} for person in people),
+        key=lambda item: (item["employee_name"].casefold(), item["employee_id"]),
+    )
+    return {
+        "campaign_id": campaign.id,
+        "min_peer_reviewers": reporting_service.min_individual_peer_reviewers(),
+        "employees": employees,
+    }
 
 
 def _answer(question: dict, value: Any) -> dict[str, Any]:
     kind = question["type"]
-    result: dict[str, Any] = {"question_id": question["id"], "text": question["text"].strip(), "type": kind,
-                              "required": bool(question.get("required")), "rating": None, "rating_label": None,
-                              "scale_min": None, "scale_max": None, "choices": [], "text_answer": None,
-                              "answered": value is not None}
+    result: dict[str, Any] = {
+        "question_id": question["id"],
+        "text": question["text"].strip(),
+        "type": kind,
+        "required": bool(question.get("required")),
+        "rating": None,
+        "rating_label": None,
+        "scale_min": None,
+        "scale_max": None,
+        "choices": [],
+        "text_answer": None,
+        "answered": value is not None,
+    }
     if kind == "Scale":
         result["scale_min"], result["scale_max"] = rating_range(question)
         if value is not None:
@@ -95,8 +115,13 @@ def _questionnaire(assignment: models.FilledForm, form: models.Form) -> dict[str
     loose: list[dict[str, Any]] = []
     for block in snapshot["questions"]:
         if block["type"] == "section":
-            sections.append({"section_id": block["section_id"], "section_name": block["section"]["name"],
-                             "answers": [_answer(question, answers.get(question["id"])) for question in block["questions"]]})
+            sections.append(
+                {
+                    "section_id": block["section_id"],
+                    "section_name": block["section"]["name"],
+                    "answers": [_answer(question, answers.get(question["id"])) for question in block["questions"]],
+                }
+            )
         else:
             loose.append(_answer(block["question"], answers.get(block["question"]["id"])))
     if loose:
@@ -126,7 +151,10 @@ def build_employee_answers(campaign_id: int, employee_id: int, actor: models.Use
 
     peers: list[dict[str, Any]] = []
     if len(submitted_peers) >= threshold:
-        ordered = sorted(submitted_peers, key=lambda row: sha256(f"answers:{campaign_id}:{employee_id}:{row[0].id}".encode()).digest())
+        ordered = sorted(
+            submitted_peers,
+            key=lambda row: sha256(f"answers:{campaign_id}:{employee_id}:{row[0].id}".encode()).digest(),
+        )
         for assignment, form in ordered:
             item = _questionnaire(assignment, form)
             if item is not None:
@@ -135,8 +163,14 @@ def build_employee_answers(campaign_id: int, employee_id: int, actor: models.Use
     else:
         availability = "no_data" if not submitted_peers else "suppressed"
 
-    return {"campaign_id": campaign.id, "employee": {"id": employee.id, "name": employee.full_name},
-            "min_peer_reviewers": threshold,
-            "self_assigned": bool(self_rows), "self_submitted": any(_submitted(row) for row in self_rows),
-            "peer_assigned": len(peer_rows), "peer_submitted": len(submitted_peers), "peer_availability": availability,
-            "questionnaires": self_questionnaires + peers}
+    return {
+        "campaign_id": campaign.id,
+        "employee": {"id": employee.id, "name": employee.full_name},
+        "min_peer_reviewers": threshold,
+        "self_assigned": bool(self_rows),
+        "self_submitted": any(_submitted(row) for row in self_rows),
+        "peer_assigned": len(peer_rows),
+        "peer_submitted": len(submitted_peers),
+        "peer_availability": availability,
+        "questionnaires": self_questionnaires + peers,
+    }

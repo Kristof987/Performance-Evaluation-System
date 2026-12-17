@@ -1,6 +1,6 @@
 /* Any open modal dialog stops the page behind it from scrolling.
    Some modals stay mounted while closed inside an aria-hidden backdrop; those do not count. */
-body:has([aria-modal="true"]:not([aria-hidden="true"] *)) {
+body:has([aria-modal='true']:not([aria-hidden='true'] *)) {
   overflow: hidden;
 }
 
@@ -112,7 +112,7 @@ body:has([aria-modal="true"]:not([aria-hidden="true"] *)) {
 
 .form-control:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(69, 83, 196, 0.10);
+  box-shadow: 0 0 0 3px rgba(69, 83, 196, 0.1);
 }
 
 .form-control:disabled {
@@ -183,4 +183,14 @@ textarea.form-control {
 }
 
 /* Visible to screen readers only. */
-.sr-only { border: 0; clip: rect(0, 0, 0, 0); height: 1px; margin: -1px; overflow: hidden; padding: 0; position: absolute; white-space: nowrap; width: 1px; }
+.sr-only {
+  border: 0;
+  clip: rect(0, 0, 0, 0);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}

@@ -11,10 +11,12 @@ export function cachedTheme(): Preferences['theme'] {
 }
 
 export function applyTheme(theme: Preferences['theme']) {
-  const dark = theme === 'dark' || theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   try {
     localStorage.setItem('mirra.theme', theme);
     localStorage.removeItem('compass.theme');
-  } catch { /* Storage may be disabled. */ }
+  } catch {
+    /* Storage may be disabled. */
+  }
 }

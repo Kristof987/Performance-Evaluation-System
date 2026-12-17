@@ -1,5 +1,11 @@
 import { ApiRequestError, apiRequest, type AccessTokenGetter } from '../../../auth/authenticated-api';
-import type { AIAnalysis, AIAnalysisGenerationJob, AIAnalysisHistory, AIAnalysisScope, AnalysisVersion } from '../types/ai-analysis.types';
+import type {
+  AIAnalysis,
+  AIAnalysisGenerationJob,
+  AIAnalysisHistory,
+  AIAnalysisScope,
+  AnalysisVersion,
+} from '../types/ai-analysis.types';
 
 const generationErrors: Record<string, string> = {
   analysis_timeout: 'AI generation timed out. No analysis was saved.',
@@ -22,19 +28,28 @@ const generationErrors: Record<string, string> = {
 };
 
 export function generationErrorMessage(code: string | null) {
-  return code ? generationErrors[code] ?? 'AI generation failed. No analysis was saved.' : 'AI generation failed. No analysis was saved.';
+  return code
+    ? (generationErrors[code] ?? 'AI generation failed. No analysis was saved.')
+    : 'AI generation failed. No analysis was saved.';
 }
 
 function basePath(scope: AIAnalysisScope) {
   const campaignPath = `/reports/campaigns/${encodeURIComponent(scope.campaignId)}`;
   switch (scope.type) {
-    case 'employee': return `${campaignPath}/employees/${encodeURIComponent(scope.employeeId)}/ai-analysis`;
-    case 'group': return `${campaignPath}/groups/${encodeURIComponent(scope.groupId)}/ai-analysis`;
-    case 'campaign': return `${campaignPath}/ai-analysis`;
+    case 'employee':
+      return `${campaignPath}/employees/${encodeURIComponent(scope.employeeId)}/ai-analysis`;
+    case 'group':
+      return `${campaignPath}/groups/${encodeURIComponent(scope.groupId)}/ai-analysis`;
+    case 'campaign':
+      return `${campaignPath}/ai-analysis`;
   }
 }
 
-async function request<T>(getAccessToken: AccessTokenGetter, path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+async function request<T>(
+  getAccessToken: AccessTokenGetter,
+  path: string,
+  init: RequestInit & { json?: unknown } = {},
+): Promise<T> {
   try {
     return await apiRequest<T>(getAccessToken, path, { ...init, fallback: 'AI analysis request failed.' });
   } catch (error) {
@@ -51,20 +66,41 @@ export function generateAIAnalysis(getAccessToken: AccessTokenGetter, scope: AIA
   return request<AIAnalysisGenerationJob>(getAccessToken, `${basePath(scope)}/generate`, { method: 'POST', signal });
 }
 
-export function fetchLatestGenerationJob(getAccessToken: AccessTokenGetter, scope: AIAnalysisScope, signal: AbortSignal) {
+export function fetchLatestGenerationJob(
+  getAccessToken: AccessTokenGetter,
+  scope: AIAnalysisScope,
+  signal: AbortSignal,
+) {
   return request<AIAnalysisGenerationJob | null>(getAccessToken, `${basePath(scope)}/generation-job`, { signal });
 }
 
-export function fetchGenerationJob(getAccessToken: AccessTokenGetter, scope: AIAnalysisScope, jobId: number, signal: AbortSignal) {
-  return request<AIAnalysisGenerationJob>(getAccessToken, `${basePath(scope)}/generation-job/${encodeURIComponent(jobId)}`, { signal });
+export function fetchGenerationJob(
+  getAccessToken: AccessTokenGetter,
+  scope: AIAnalysisScope,
+  jobId: number,
+  signal: AbortSignal,
+) {
+  return request<AIAnalysisGenerationJob>(
+    getAccessToken,
+    `${basePath(scope)}/generation-job/${encodeURIComponent(jobId)}`,
+    { signal },
+  );
 }
 
-export function saveAIAnalysis(getAccessToken: AccessTokenGetter, scope: AIAnalysisScope, analysisId: number, analysis: AIAnalysis) {
+export function saveAIAnalysis(
+  getAccessToken: AccessTokenGetter,
+  scope: AIAnalysisScope,
+  analysisId: number,
+  analysis: AIAnalysis,
+) {
   return request<AnalysisVersion>(getAccessToken, `${basePath(scope)}/${encodeURIComponent(analysisId)}`, {
-    method: 'PUT', json: analysis,
+    method: 'PUT',
+    json: analysis,
   });
 }
 
 export function approveAIAnalysis(getAccessToken: AccessTokenGetter, scope: AIAnalysisScope, analysisId: number) {
-  return request<AnalysisVersion>(getAccessToken, `${basePath(scope)}/${encodeURIComponent(analysisId)}/approve`, { method: 'POST' });
+  return request<AnalysisVersion>(getAccessToken, `${basePath(scope)}/${encodeURIComponent(analysisId)}/approve`, {
+    method: 'POST',
+  });
 }

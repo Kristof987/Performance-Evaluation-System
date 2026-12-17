@@ -8,7 +8,7 @@ export type Section = {
   updated_at: string;
 };
 
-const request = <T,>(getAccessToken: AccessTokenGetter, path: string, init: RequestInit & { json?: unknown } = {}) =>
+const request = <T>(getAccessToken: AccessTokenGetter, path: string, init: RequestInit & { json?: unknown } = {}) =>
   apiRequest<T>(getAccessToken, `/sections${path}`, { fallback: 'Sections could not be saved.', ...init });
 
 export function fetchSections(getAccessToken: AccessTokenGetter, signal?: AbortSignal) {

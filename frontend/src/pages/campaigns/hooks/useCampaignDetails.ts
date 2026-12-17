@@ -5,9 +5,18 @@ import { errorMessage } from '../../../app/errors';
 import { useToast } from '../../../components/feedback/feedback-context';
 import type { Campaign, CampaignFormValues, UpdateCampaignField } from '../campaign.types';
 import type { CampaignFeedback } from '../campaign-feedback';
-import { areCampaignFormsEqual, emptyCampaignForm, getCampaignForm, getCampaignValidationError } from '../campaign.utils';
 import {
-  fetchCampaign, fetchCampaignEvaluationMatrix, fetchCampaignEvaluationRules, fetchCampaignGroups, fetchCampaignSelfEvaluations,
+  areCampaignFormsEqual,
+  emptyCampaignForm,
+  getCampaignForm,
+  getCampaignValidationError,
+} from '../campaign.utils';
+import {
+  fetchCampaign,
+  fetchCampaignEvaluationMatrix,
+  fetchCampaignEvaluationRules,
+  fetchCampaignGroups,
+  fetchCampaignSelfEvaluations,
   updateCampaign,
 } from '../campaign.api';
 import type { CampaignContext } from './campaign-context';
@@ -18,7 +27,8 @@ import { useCampaignArchive } from './useCampaignArchive';
 // One campaign's page. The page is mounted again for every campaign id, so state starts fresh.
 export function useCampaignDetails(id: string | undefined) {
   const { state, retryAuth0, getAccessToken } = useAppAuth();
-  const canManage = state.status === 'authenticated' && state.mode === 'auth0' && state.user.permissions.includes('campaigns.manage');
+  const canManage =
+    state.status === 'authenticated' && state.mode === 'auth0' && state.user.permissions.includes('campaigns.manage');
   const toast = useToast();
   const routeVersion = useRef(0);
 
@@ -35,18 +45,23 @@ export function useCampaignDetails(id: string | undefined) {
 
   // The auth provider hands out a new retry function on every render; loading must not restart because of it.
   const retry = useRef(retryAuth0);
-  useEffect(() => { retry.current = retryAuth0; });
+  useEffect(() => {
+    retry.current = retryAuth0;
+  });
   const onAuthError = useCallback((error: unknown) => {
     if (error instanceof ApiAccessError) retry.current();
   }, []);
 
   // Finished actions get a toast; autosaves don't, their sections already say "Saved automatically".
   // A save that sent the campaign back to Draft gets a lasting warning.
-  const notify = useCallback((message: string) => {
-    const text = message.replace(/\.$/, '');
-    if (/returned to Draft/.test(message)) toast.warning(message);
-    else if (!/saved automatically$/.test(text)) toast.success(text);
-  }, [toast]);
+  const notify = useCallback(
+    (message: string) => {
+      const text = message.replace(/\.$/, '');
+      if (/returned to Draft/.test(message)) toast.warning(message);
+      else if (!/saved automatically$/.test(text)) toast.success(text);
+    },
+    [toast],
+  );
 
   function showCampaign(next: Campaign) {
     setCampaign(next);
@@ -54,8 +69,18 @@ export function useCampaignDetails(id: string | undefined) {
   }
 
   const ctx: CampaignContext = {
-    id, campaign, canManage, getAccessToken, routeVersion, onAuthError, notify, toast,
-    setCampaign, showCampaign, setActionMessage, setConfigurationFeedback,
+    id,
+    campaign,
+    canManage,
+    getAccessToken,
+    routeVersion,
+    onAuthError,
+    notify,
+    toast,
+    setCampaign,
+    showCampaign,
+    setActionMessage,
+    setConfigurationFeedback,
   };
   const setup = useCampaignSetup(ctx);
   const { internal, ...setupView } = setup;
@@ -83,7 +108,8 @@ export function useCampaignDetails(id: string | undefined) {
       })
       .catch((error: unknown) => {
         onAuthError(error);
-        if (!controller.signal.aborted) setCampaignError(error instanceof ApiAccessError ? error.message : 'Campaign could not be loaded.');
+        if (!controller.signal.aborted)
+          setCampaignError(error instanceof ApiAccessError ? error.message : 'Campaign could not be loaded.');
       })
       .finally(() => {
         if (!controller.signal.aborted) setIsCampaignLoading(false);
@@ -100,7 +126,8 @@ export function useCampaignDetails(id: string | undefined) {
   };
 
   function openEdit() {
-    if (!campaign || !canManage || campaign.isArchived || !['draft', 'scheduled', 'active'].includes(campaign.status)) return;
+    if (!campaign || !canManage || campaign.isArchived || !['draft', 'scheduled', 'active'].includes(campaign.status))
+      return;
     setForm(getCampaignForm(campaign));
     setSaveMessage('');
     setIsEditOpen(true);
@@ -128,7 +155,8 @@ export function useCampaignDetails(id: string | undefined) {
     try {
       const saved = await updateCampaign(getAccessToken, campaign, form);
       if (routeVersion.current !== version) return;
-      if (saved.issuedFormsCount > campaign.issuedFormsCount || saved.status !== campaign.status) internal.clearMatrix();
+      if (saved.issuedFormsCount > campaign.issuedFormsCount || saved.status !== campaign.status)
+        internal.clearMatrix();
       showCampaign(saved);
       setIsEditOpen(false);
       notify('Campaign details saved');
@@ -136,7 +164,12 @@ export function useCampaignDetails(id: string | undefined) {
       try {
         await internal.refreshSetup(campaign.id, ['matrix', 'self'], version);
       } catch (error) {
-        internal.refreshFailed(error, version, toast.warning, 'Campaign updated, but assignments couldn’t refresh. Reload to see their current status.');
+        internal.refreshFailed(
+          error,
+          version,
+          toast.warning,
+          'Campaign updated, but assignments couldn’t refresh. Reload to see their current status.',
+        );
       }
     } catch (error) {
       onAuthError(error);

@@ -52,7 +52,12 @@ type CompletionStatusQuery = {
   pageSize: number;
 };
 
-export function fetchCompletionStatus(getAccessToken: AccessTokenGetter, campaignId: number, query: CompletionStatusQuery, signal: AbortSignal) {
+export function fetchCompletionStatus(
+  getAccessToken: AccessTokenGetter,
+  campaignId: number,
+  query: CompletionStatusQuery,
+  signal: AbortSignal,
+) {
   const params = new URLSearchParams({
     sort: query.sort,
     order: query.order,
@@ -63,6 +68,8 @@ export function fetchCompletionStatus(getAccessToken: AccessTokenGetter, campaig
   if (query.status !== '') params.set('status', query.status);
   if (query.overdueOnly) params.set('overdue_only', 'true');
 
-  return apiRequest<CompletionStatusResponse>(getAccessToken, `/campaigns/${campaignId}/completion-status?${params}`,
-    { signal, fallback: 'Completion status could not be loaded.' });
+  return apiRequest<CompletionStatusResponse>(getAccessToken, `/campaigns/${campaignId}/completion-status?${params}`, {
+    signal,
+    fallback: 'Completion status could not be loaded.',
+  });
 }

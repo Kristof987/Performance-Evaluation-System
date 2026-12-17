@@ -13,13 +13,18 @@ from business_calendar import business_today as campaign_today
 def get_dashboard(*, campaign_id: int | None = None, db: Session):
     campaigns = (
         db.query(models.Campaign)
-        .order_by(models.Campaign.is_archived.asc(),
-                  case((models.Campaign.status == models.CampaignStatus.ACTIVE.value, 0),
-                       (models.Campaign.status == models.CampaignStatus.REVIEW.value, 1),
-                       (models.Campaign.status == models.CampaignStatus.PAUSED.value, 2),
-                       (models.Campaign.status == models.CampaignStatus.SCHEDULED.value, 3),
-                       (models.Campaign.status == models.CampaignStatus.DRAFT.value, 4), else_=5),
-                  models.Campaign.start_date.desc())
+        .order_by(
+            models.Campaign.is_archived.asc(),
+            case(
+                (models.Campaign.status == models.CampaignStatus.ACTIVE.value, 0),
+                (models.Campaign.status == models.CampaignStatus.REVIEW.value, 1),
+                (models.Campaign.status == models.CampaignStatus.PAUSED.value, 2),
+                (models.Campaign.status == models.CampaignStatus.SCHEDULED.value, 3),
+                (models.Campaign.status == models.CampaignStatus.DRAFT.value, 4),
+                else_=5,
+            ),
+            models.Campaign.start_date.desc(),
+        )
         .all()
     )
     today = campaign_today()
@@ -42,7 +47,8 @@ def get_dashboard(*, campaign_id: int | None = None, db: Session):
                 "date": business_date(campaign.start_date),
             }
             for campaign in campaigns
-            if campaign.status == models.CampaignStatus.SCHEDULED.value and not campaign.is_archived
+            if campaign.status == models.CampaignStatus.SCHEDULED.value
+            and not campaign.is_archived
             and campaign.start_date > now
         ]
         + [
@@ -53,8 +59,10 @@ def get_dashboard(*, campaign_id: int | None = None, db: Session):
                 "date": business_date(campaign.end_date),
             }
             for campaign in campaigns
-            if campaign.status == models.CampaignStatus.ACTIVE.value and not campaign.is_archived
-            and campaign.end_date is not None and campaign.end_date > now
+            if campaign.status == models.CampaignStatus.ACTIVE.value
+            and not campaign.is_archived
+            and campaign.end_date is not None
+            and campaign.end_date > now
         ],
         key=lambda item: (item["date"], item["deadline_type"], item["name"], item["campaign_id"]),
     )[:8]
@@ -83,17 +91,17 @@ def get_dashboard(*, campaign_id: int | None = None, db: Session):
             "upcoming_deadlines": upcoming_deadlines,
         }
 
-    assignments = (
-        db.query(models.FilledForm)
-        .filter(models.FilledForm.campaign_id == selected_campaign.id)
-        .all()
-    )
+    assignments = db.query(models.FilledForm).filter(models.FilledForm.campaign_id == selected_campaign.id).all()
     # Answers and submission need an issued snapshot, so an assignment without one is only planned.
     planned_count = sum(assignment.form_snapshot is None for assignment in assignments)
     assignment_count = len(assignments) - planned_count
     submitted_count = sum(1 for assignment in assignments if assignment.finish_date is not None)
-    overdue_assignments = [assignment for assignment in assignments if assignment.form_snapshot is not None
-                           and campaign_lifecycle.is_overdue(assignment, selected_campaign, now=now)]
+    overdue_assignments = [
+        assignment
+        for assignment in assignments
+        if assignment.form_snapshot is not None
+        and campaign_lifecycle.is_overdue(assignment, selected_campaign, now=now)
+    ]
     overdue_ids = {assignment.id for assignment in overdue_assignments}
 
     in_progress_count = sum(assignment.finish_date is None and bool(assignment.answers) for assignment in assignments)
@@ -118,21 +126,25 @@ def get_dashboard(*, campaign_id: int | None = None, db: Session):
         group_names = [
             name
             for (name,) in db.query(models.CompanyGroup.name)
-            .join(models.CampaignEvaluationRule, models.CampaignEvaluationRule.company_group_id == models.CompanyGroup.id)
+            .join(
+                models.CampaignEvaluationRule, models.CampaignEvaluationRule.company_group_id == models.CompanyGroup.id
+            )
             .filter(models.CampaignEvaluationRule.campaign_id == selected_campaign.id)
             .filter(models.CampaignEvaluationRule.form_id == form_id)
             .distinct()
             .all()
         ]
 
-        forms.append({
-            "form_id": form.id,
-            "name": form.name,
-            "audience": ", ".join(group_names) if len(group_names) > 0 else "No groups assigned",
-            "submitted_count": form_submitted_count,
-            "assignment_count": len(form_assignments),
-            "overdue_count": form_overdue_count,
-        })
+        forms.append(
+            {
+                "form_id": form.id,
+                "name": form.name,
+                "audience": ", ".join(group_names) if len(group_names) > 0 else "No groups assigned",
+                "submitted_count": form_submitted_count,
+                "assignment_count": len(form_assignments),
+                "overdue_count": form_overdue_count,
+            }
+        )
 
     return {
         "current_date": today,

@@ -38,12 +38,22 @@ class GenerationTrace:
 
 def register_prompt(db: Session, trace: GenerationTrace) -> str:
     version = trace.prompt_version
-    db.execute(insert(models.AIPromptVersion).values(
-        version=version, name=trace.prompt_name, content=trace.prompt_text,
-    ).on_conflict_do_nothing(index_elements=["version"]))
+    db.execute(
+        insert(models.AIPromptVersion)
+        .values(
+            version=version,
+            name=trace.prompt_name,
+            content=trace.prompt_text,
+        )
+        .on_conflict_do_nothing(index_elements=["version"])
+    )
     return version
 
 
 def trace_fields(db: Session, trace: GenerationTrace) -> dict:
-    return {"model_identifier": trace.model, "prompt_version": register_prompt(db, trace),
-            "generation_parameters": trace.parameters, "token_usage": trace.usage}
+    return {
+        "model_identifier": trace.model,
+        "prompt_version": register_prompt(db, trace),
+        "generation_parameters": trace.parameters,
+        "token_usage": trace.usage,
+    }

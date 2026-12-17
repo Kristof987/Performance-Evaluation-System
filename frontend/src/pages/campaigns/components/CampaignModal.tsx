@@ -13,9 +13,26 @@ const TEXT: Record<Mode, [string, string]> = {
   delete: ['Delete campaign', 'This action cannot be undone.'],
 };
 
-export default function CampaignModal({ mode, onClose, children }: { mode: Mode; onClose: () => void; children: ReactNode }) {
+export default function CampaignModal({
+  mode,
+  onClose,
+  children,
+}: {
+  mode: Mode;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   const [title, description] = TEXT[mode];
-  return <Modal id={`${mode}-campaign`} variant="campaign" title={title} description={description} closeLabel="Close dialog" onClose={onClose}>
-    {children}
-  </Modal>;
+  return (
+    <Modal
+      id={`${mode}-campaign`}
+      variant="campaign"
+      title={title}
+      description={description}
+      closeLabel="Close dialog"
+      onClose={onClose}
+    >
+      {children}
+    </Modal>
+  );
 }

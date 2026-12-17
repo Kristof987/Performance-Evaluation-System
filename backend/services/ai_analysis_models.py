@@ -140,7 +140,9 @@ class AnalysisFinding(AnalysisModel):
 
     @model_validator(mode="after")
     def unique_references(self):
-        if any(not item.strip() for item in self.supporting_evidence_ids) or len(set(self.supporting_evidence_ids)) != len(self.supporting_evidence_ids):
+        if any(not item.strip() for item in self.supporting_evidence_ids) or len(
+            set(self.supporting_evidence_ids)
+        ) != len(self.supporting_evidence_ids):
             raise ValueError("Evidence references must be nonempty and unique")
         if len(set(self.fact_ids)) != len(self.fact_ids):
             raise ValueError("Fact references must be nonempty and unique")

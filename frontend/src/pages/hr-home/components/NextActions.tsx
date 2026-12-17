@@ -21,10 +21,7 @@ type DashboardAction = {
   icon: ReactNode;
 };
 
-function NextActionItem({ action, onOpenCampaign }: {
-  action: DashboardAction;
-  onOpenCampaign: () => void;
-}) {
+function NextActionItem({ action, onOpenCampaign }: { action: DashboardAction; onOpenCampaign: () => void }) {
   return (
     <div className={`next-action-item ${action.tone ?? 'neutral'}`}>
       <span className="next-action-icon" aria-hidden="true">
@@ -41,11 +38,7 @@ function NextActionItem({ action, onOpenCampaign }: {
   );
 }
 
-function getActions(
-  metrics: DashboardMetrics,
-  campaignName: string,
-  includeResults: boolean,
-): DashboardAction[] {
+function getActions(metrics: DashboardMetrics, campaignName: string, includeResults: boolean): DashboardAction[] {
   const actions: DashboardAction[] = [];
 
   if (metrics.overdue_count > 0) {
@@ -82,7 +75,13 @@ function getActions(
   return actions.slice(0, 4);
 }
 
-function NextActions({ metrics, campaignName, onOpenCampaign, onOpenResults, includeResults = true }: NextActionsProps) {
+function NextActions({
+  metrics,
+  campaignName,
+  onOpenCampaign,
+  onOpenResults,
+  includeResults = true,
+}: NextActionsProps) {
   const campaignLabel = campaignName ?? 'Selected campaign';
   const actions = getActions(metrics, campaignLabel, includeResults);
 

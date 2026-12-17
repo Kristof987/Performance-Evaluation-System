@@ -9,6 +9,7 @@ Sends no evaluation data: only a fixed sentence. Prints the outcome, the time ta
     python -m scripts.llm_smoke_test --provider openai_compatible --model qwen3.5:4b \\
         --base-url http://localhost:11434/v1 --key-env OLLAMA_API_KEY --reasoning-effort none
 """
+
 import argparse
 import os
 import sys
@@ -31,7 +32,9 @@ def main() -> int:
     parser.add_argument("--key-env", help="name of the environment variable that holds the API key")
     parser.add_argument("--base-url")
     parser.add_argument("--json-mode", choices=("schema", "object"), default="schema")
-    parser.add_argument("--reasoning-effort", help='openai_compatible only, e.g. "none" to switch off a local thinking model')
+    parser.add_argument(
+        "--reasoning-effort", help='openai_compatible only, e.g. "none" to switch off a local thinking model'
+    )
     args = parser.parse_args()
     try:
         if args.provider:
@@ -39,20 +42,30 @@ def main() -> int:
             if not key or not args.model:
                 print("Give --model and an environment variable with the key (--key-env).")
                 return 2
-            chosen = llm.LLMSettings(provider=args.provider, model=args.model, api_key=key,
-                                     base_url=args.base_url, json_mode=args.json_mode,
-                                     reasoning_effort=args.reasoning_effort)
+            chosen = llm.LLMSettings(
+                provider=args.provider,
+                model=args.model,
+                api_key=key,
+                base_url=args.base_url,
+                json_mode=args.json_mode,
+                reasoning_effort=args.reasoning_effort,
+            )
         else:
             chosen = llm.settings()
         result = llm.provider_for(chosen).generate_structured(
             instructions=["Report the language of the user's sentence and how many words it has."],
             user="A teljesítményértékelés minden negyedévben lezajlik.",
-            schema=SmokeAnswer, temperature=0.2, retries=0)
+            schema=SmokeAnswer,
+            temperature=0.2,
+            retries=0,
+        )
     except llm.LLMError as error:
         print(f"FAILED: {error.category}{' (' + ', '.join(error.detail) + ')' if error.detail else ''}")
         return 1
-    print(f"OK: {result.provider} / {result.model}: {result.parsed.model_dump()} "
-          f"in {result.latency_ms} ms, {result.input_tokens} input + {result.output_tokens} output tokens")
+    print(
+        f"OK: {result.provider} / {result.model}: {result.parsed.model_dump()} "
+        f"in {result.latency_ms} ms, {result.input_tokens} input + {result.output_tokens} output tokens"
+    )
     return 0
 
 

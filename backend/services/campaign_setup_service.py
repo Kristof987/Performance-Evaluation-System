@@ -9,8 +9,10 @@ from services import campaign_service, form_service, people_service
 
 
 def _groups_response(assigned_group_ids: list[int], db: Session) -> dict:
-    return {"available_groups": db.query(models.CompanyGroup).order_by(models.CompanyGroup.name.asc()).all(),
-            "assigned_group_ids": assigned_group_ids}
+    return {
+        "available_groups": db.query(models.CompanyGroup).order_by(models.CompanyGroup.name.asc()).all(),
+        "assigned_group_ids": assigned_group_ids,
+    }
 
 
 def get_campaign_groups(*, campaign_id: int, db: Session):
@@ -19,7 +21,9 @@ def get_campaign_groups(*, campaign_id: int, db: Session):
     return _groups_response(campaign_service.get_campaign_assigned_group_ids(campaign_id, db), db)
 
 
-def update_campaign_groups(*, campaign_id: int, payload: schemas.CampaignGroupsUpdate, db: Session, manager: models.User):
+def update_campaign_groups(
+    *, campaign_id: int, payload: schemas.CampaignGroupsUpdate, db: Session, manager: models.User
+):
     campaign = db.query(models.Campaign).filter(models.Campaign.id == campaign_id).with_for_update().first()
     if campaign is None:
         raise HTTPException(status_code=404, detail="Campaign not found")
@@ -27,11 +31,7 @@ def update_campaign_groups(*, campaign_id: int, payload: schemas.CampaignGroupsU
 
     unique_group_ids = sorted(set(payload.group_ids))
     if len(unique_group_ids) > 0:
-        matching_count = (
-            db.query(models.CompanyGroup)
-            .filter(models.CompanyGroup.id.in_(unique_group_ids))
-            .count()
-        )
+        matching_count = db.query(models.CompanyGroup).filter(models.CompanyGroup.id.in_(unique_group_ids)).count()
         if matching_count != len(unique_group_ids):
             raise HTTPException(status_code=400, detail="One or more groups do not exist")
 
@@ -39,14 +39,22 @@ def update_campaign_groups(*, campaign_id: int, payload: schemas.CampaignGroupsU
     # Before launch a removed group takes its dependent setup with it; once running, it must be emptied first.
     replanning = campaign.status in {models.CampaignStatus.DRAFT.value, models.CampaignStatus.SCHEDULED.value}
     if removed_ids:
-        group_rules = db.query(models.CampaignEvaluationRule).filter(
-            models.CampaignEvaluationRule.campaign_id == campaign_id,
-            models.CampaignEvaluationRule.company_group_id.in_(removed_ids),
-        ).all()
-        group_assignments = db.query(models.FilledForm).filter(
-            models.FilledForm.campaign_id == campaign_id,
-            models.FilledForm.company_group_id.in_(removed_ids),
-        ).all()
+        group_rules = (
+            db.query(models.CampaignEvaluationRule)
+            .filter(
+                models.CampaignEvaluationRule.campaign_id == campaign_id,
+                models.CampaignEvaluationRule.company_group_id.in_(removed_ids),
+            )
+            .all()
+        )
+        group_assignments = (
+            db.query(models.FilledForm)
+            .filter(
+                models.FilledForm.campaign_id == campaign_id,
+                models.FilledForm.company_group_id.in_(removed_ids),
+            )
+            .all()
+        )
         has_evaluations = any(campaign_service.assignment_is_immutable(record) for record in group_assignments)
         if has_evaluations:
             raise HTTPException(status_code=409, detail="Groups with issued evaluations cannot be removed")
@@ -55,12 +63,20 @@ def update_campaign_groups(*, campaign_id: int, payload: schemas.CampaignGroupsU
         for rule in group_rules:
             db.delete(rule)
         db.flush()
-        remaining_members = {group_id: {person.id: person for person, _ in people_service.get_group_employees(group_id, db)}
-                             for group_id in unique_group_ids}
+        remaining_members = {
+            group_id: {person.id: person for person, _ in people_service.get_group_employees(group_id, db)}
+            for group_id in unique_group_ids
+        }
         # A pair is unique in the campaign, so a planned pair of a removed group moves to a remaining group that has both people.
         for record in group_assignments:
-            target = next((group_id for group_id, members in remaining_members.items()
-                           if record.evaluator_id in members and record.evaluatee_id in members), None)
+            target = next(
+                (
+                    group_id
+                    for group_id, members in remaining_members.items()
+                    if record.evaluator_id in members and record.evaluatee_id in members
+                ),
+                None,
+            )
             if target is None and replanning:
                 db.delete(record)  # Before launch a pair with no remaining group goes with its group.
                 continue
@@ -69,13 +85,15 @@ def update_campaign_groups(*, campaign_id: int, payload: schemas.CampaignGroupsU
             record.company_group_id = target
             if record.evaluator_id != record.evaluatee_id:
                 record.form_id = campaign_service.get_form_id_for_employee_pair(
-                    campaign_id, target, remaining_members[target][record.evaluator_id],
-                    remaining_members[target][record.evaluatee_id], db)
+                    campaign_id,
+                    target,
+                    remaining_members[target][record.evaluator_id],
+                    remaining_members[target][record.evaluatee_id],
+                    db,
+                )
 
     db.execute(
-        models.campaign_company_groups.delete().where(
-            models.campaign_company_groups.c.campaign_id == campaign_id
-        )
+        models.campaign_company_groups.delete().where(models.campaign_company_groups.c.campaign_id == campaign_id)
     )
     for group_id in unique_group_ids:
         db.execute(
@@ -86,7 +104,9 @@ def update_campaign_groups(*, campaign_id: int, payload: schemas.CampaignGroupsU
         )
     if removed_ids and replanning:
         # Self-evaluation settings of people who are no longer in any campaign group.
-        participants = {person.id for group_id in unique_group_ids for person, _ in people_service.get_group_employees(group_id, db)}
+        participants = {
+            person.id for group_id in unique_group_ids for person, _ in people_service.get_group_employees(group_id, db)
+        }
         db.query(models.CampaignEmployeeSelfEvaluation).filter(
             models.CampaignEmployeeSelfEvaluation.campaign_id == campaign_id,
             ~models.CampaignEmployeeSelfEvaluation.employee_id.in_(participants or {0}),
@@ -99,15 +119,20 @@ def update_campaign_groups(*, campaign_id: int, payload: schemas.CampaignGroupsU
 
 def get_self_evaluation_participants(campaign_id: int, db: Session, group_ids: list[int] | None = None):
     participants = {}
-    for group_id in (campaign_service.get_campaign_assigned_group_ids(campaign_id, db) if group_ids is None else group_ids):
+    for group_id in (
+        campaign_service.get_campaign_assigned_group_ids(campaign_id, db) if group_ids is None else group_ids
+    ):
         group = db.query(models.CompanyGroup).filter(models.CompanyGroup.id == group_id).first()
         for employee, role in people_service.get_group_employees(group_id, db):
-            row = participants.setdefault(employee.id, {
-                "employee_id": employee.id,
-                "employee_name": employee.full_name,
-                "role_name": role.name,
-                "group_names": [],
-            })
+            row = participants.setdefault(
+                employee.id,
+                {
+                    "employee_id": employee.id,
+                    "employee_name": employee.full_name,
+                    "role_name": role.name,
+                    "group_names": [],
+                },
+            )
             row["group_names"].append(group.name)
     return participants
 
@@ -117,21 +142,32 @@ def build_campaign_self_evaluations(campaign_id: int, db: Session, group_ids: li
     mappings = {
         row.employee_id: row.form_id
         for row in db.query(models.CampaignEmployeeSelfEvaluation)
-        .filter(models.CampaignEmployeeSelfEvaluation.campaign_id == campaign_id).all()
+        .filter(models.CampaignEmployeeSelfEvaluation.campaign_id == campaign_id)
+        .all()
     }
     issued = {}
-    for row in db.query(models.FilledForm).filter(
-        models.FilledForm.campaign_id == campaign_id,
-        models.FilledForm.evaluator_id == models.FilledForm.evaluatee_id,
-    ).all():
+    for row in (
+        db.query(models.FilledForm)
+        .filter(
+            models.FilledForm.campaign_id == campaign_id,
+            models.FilledForm.evaluator_id == models.FilledForm.evaluatee_id,
+        )
+        .all()
+    ):
         if campaign_service.assignment_is_immutable(row):
             issued.setdefault(row.evaluator_id, row.form_id)
     forms = form_service.selectable_forms(campaign_id, db)
     return {
         "forms": [{"id": form.id, "name": form.name} for form in forms],
         "participants": [
-            {**participant, "form_id": issued.get(employee_id, mappings.get(employee_id)), "locked": employee_id in issued}
-            for employee_id, participant in sorted(participants.items(), key=lambda item: (item[1]["employee_name"], item[0]))
+            {
+                **participant,
+                "form_id": issued.get(employee_id, mappings.get(employee_id)),
+                "locked": employee_id in issued,
+            }
+            for employee_id, participant in sorted(
+                participants.items(), key=lambda item: (item[1]["employee_name"], item[0])
+            )
         ],
     }
 
@@ -142,7 +178,9 @@ def get_campaign_self_evaluations(*, campaign_id: int, db: Session):
     return build_campaign_self_evaluations(campaign_id, db)
 
 
-def update_campaign_self_evaluations(*, campaign_id: int, payload: schemas.CampaignSelfEvaluationsUpdate, db: Session, manager: models.User):
+def update_campaign_self_evaluations(
+    *, campaign_id: int, payload: schemas.CampaignSelfEvaluationsUpdate, db: Session, manager: models.User
+):
     campaign = db.query(models.Campaign).filter(models.Campaign.id == campaign_id).with_for_update().first()
     if campaign is None:
         raise HTTPException(status_code=404, detail="Campaign not found")
@@ -159,18 +197,27 @@ def update_campaign_self_evaluations(*, campaign_id: int, payload: schemas.Campa
             raise HTTPException(status_code=400, detail="Self-evaluation form does not exist or is archived")
         desired[assignment.employee_id] = assignment.form_id
 
-    issued = db.query(models.FilledForm).filter(
-        models.FilledForm.campaign_id == campaign_id,
-        models.FilledForm.evaluator_id == models.FilledForm.evaluatee_id,
-    ).all()
+    issued = (
+        db.query(models.FilledForm)
+        .filter(
+            models.FilledForm.campaign_id == campaign_id,
+            models.FilledForm.evaluator_id == models.FilledForm.evaluatee_id,
+        )
+        .all()
+    )
     for record in issued:
-        if campaign_service.assignment_is_immutable(record) and record.evaluator_id in participants and desired.get(record.evaluator_id) != record.form_id:
+        if (
+            campaign_service.assignment_is_immutable(record)
+            and record.evaluator_id in participants
+            and desired.get(record.evaluator_id) != record.form_id
+        ):
             raise HTTPException(status_code=409, detail="Issued self-evaluations cannot be changed or removed")
 
     existing = {
         row.employee_id: row
         for row in db.query(models.CampaignEmployeeSelfEvaluation)
-        .filter(models.CampaignEmployeeSelfEvaluation.campaign_id == campaign_id).all()
+        .filter(models.CampaignEmployeeSelfEvaluation.campaign_id == campaign_id)
+        .all()
     }
     for employee_id, mapping in existing.items():
         # Retain historical assignments for employees no longer participating.
@@ -183,9 +230,13 @@ def update_campaign_self_evaluations(*, campaign_id: int, payload: schemas.Campa
             mapping.form_id = form_id
     for employee_id, form_id in desired.items():
         if form_id is not None and employee_id not in existing:
-            db.add(models.CampaignEmployeeSelfEvaluation(
-                campaign_id=campaign_id, employee_id=employee_id, form_id=form_id,
-            ))
+            db.add(
+                models.CampaignEmployeeSelfEvaluation(
+                    campaign_id=campaign_id,
+                    employee_id=employee_id,
+                    form_id=form_id,
+                )
+            )
     for record in issued:
         if campaign_service.assignment_is_immutable(record) or record.evaluator_id not in participants:
             continue
@@ -198,7 +249,9 @@ def update_campaign_self_evaluations(*, campaign_id: int, payload: schemas.Campa
 
 
 def build_campaign_rule_matrix(campaign_id: int, db: Session, group_ids: list[int] | None = None):
-    assigned_group_ids = campaign_service.get_campaign_assigned_group_ids(campaign_id, db) if group_ids is None else group_ids
+    assigned_group_ids = (
+        campaign_service.get_campaign_assigned_group_ids(campaign_id, db) if group_ids is None else group_ids
+    )
     groups = []
     if len(assigned_group_ids) > 0:
         groups = (
@@ -215,15 +268,24 @@ def build_campaign_rule_matrix(campaign_id: int, db: Session, group_ids: list[in
         .all()
     }
     locked_role_pairs = issued_role_pair_keys(campaign_id, db)
-    planned = db.query(models.FilledForm).filter(
-        models.FilledForm.campaign_id == campaign_id,
-        models.FilledForm.company_group_id.in_(assigned_group_ids),
-        models.FilledForm.evaluator_id != models.FilledForm.evaluatee_id,
-    ).all() if assigned_group_ids else []
-    employee_roles = _employee_roles({employee_id for row in planned for employee_id in (row.evaluator_id, row.evaluatee_id)}, db)
+    planned = (
+        db.query(models.FilledForm)
+        .filter(
+            models.FilledForm.campaign_id == campaign_id,
+            models.FilledForm.company_group_id.in_(assigned_group_ids),
+            models.FilledForm.evaluator_id != models.FilledForm.evaluatee_id,
+        )
+        .all()
+        if assigned_group_ids
+        else []
+    )
+    employee_roles = _employee_roles(
+        {employee_id for row in planned for employee_id in (row.evaluator_id, row.evaluatee_id)}, db
+    )
     required_pairs = {
         (row.company_group_id, employee_roles[row.evaluator_id], employee_roles[row.evaluatee_id])
-        for row in planned if not campaign_service.assignment_is_immutable(row)
+        for row in planned
+        if not campaign_service.assignment_is_immutable(row)
     }
 
     matrices = []
@@ -233,23 +295,30 @@ def build_campaign_rule_matrix(campaign_id: int, db: Session, group_ids: list[in
         for evaluator_role in roles:
             for evaluatee_role in roles:
                 rule = existing_rules.get((group.id, evaluator_role.id, evaluatee_role.id))
-                role_pairs.append({
-                    "evaluator_role_id": evaluator_role.id,
-                    "evaluator_role_name": evaluator_role.name,
-                    "evaluatee_role_id": evaluatee_role.id,
-                    "evaluatee_role_name": evaluatee_role.name,
-                    "form_id": rule.form_id if rule is not None else None,
-                    "rule_id": rule.id if rule is not None else None,
-                    "locked": rule is not None and (group.id, evaluator_role.id, evaluatee_role.id) in locked_role_pairs,
-                    "required": (group.id, evaluator_role.id, evaluatee_role.id) in required_pairs,
-                })
-        matrices.append({
-            "group_id": group.id,
-            "group_name": group.name,
-            "role_pairs": role_pairs,
-            "required_count": sum(pair["required"] for pair in role_pairs),
-            "configured_required_count": sum(pair["required"] and pair["form_id"] is not None for pair in role_pairs),
-        })
+                role_pairs.append(
+                    {
+                        "evaluator_role_id": evaluator_role.id,
+                        "evaluator_role_name": evaluator_role.name,
+                        "evaluatee_role_id": evaluatee_role.id,
+                        "evaluatee_role_name": evaluatee_role.name,
+                        "form_id": rule.form_id if rule is not None else None,
+                        "rule_id": rule.id if rule is not None else None,
+                        "locked": rule is not None
+                        and (group.id, evaluator_role.id, evaluatee_role.id) in locked_role_pairs,
+                        "required": (group.id, evaluator_role.id, evaluatee_role.id) in required_pairs,
+                    }
+                )
+        matrices.append(
+            {
+                "group_id": group.id,
+                "group_name": group.name,
+                "role_pairs": role_pairs,
+                "required_count": sum(pair["required"] for pair in role_pairs),
+                "configured_required_count": sum(
+                    pair["required"] and pair["form_id"] is not None for pair in role_pairs
+                ),
+            }
+        )
 
     forms = form_service.selectable_forms(campaign_id, db)
     return {
@@ -259,23 +328,39 @@ def build_campaign_rule_matrix(campaign_id: int, db: Session, group_ids: list[in
 
 
 def _employee_roles(employee_ids: set[int], db: Session) -> dict[int, int]:
-    return dict(db.query(models.Employee.id, models.Employee.company_role_id).filter(
-        models.Employee.id.in_(employee_ids)).all()) if employee_ids else {}
+    return (
+        dict(
+            db.query(models.Employee.id, models.Employee.company_role_id)
+            .filter(models.Employee.id.in_(employee_ids))
+            .all()
+        )
+        if employee_ids
+        else {}
+    )
 
 
 def issued_role_pair_keys(campaign_id: int, db: Session):
-    return {(group_id, evaluator_role, evaluatee_role) for group_id, evaluator_role, evaluatee_role in db.query(
-        models.FilledForm.company_group_id, models.FilledForm.evaluator_company_role_id, models.FilledForm.evaluatee_company_role_id,
-    ).filter(
-        models.FilledForm.campaign_id == campaign_id,
-        models.FilledForm.company_group_id.isnot(None),
-        models.FilledForm.evaluator_id != models.FilledForm.evaluatee_id,
-        campaign_service.issued_snapshot_filter(),
-    )}
+    return {
+        (group_id, evaluator_role, evaluatee_role)
+        for group_id, evaluator_role, evaluatee_role in db.query(
+            models.FilledForm.company_group_id,
+            models.FilledForm.evaluator_company_role_id,
+            models.FilledForm.evaluatee_company_role_id,
+        ).filter(
+            models.FilledForm.campaign_id == campaign_id,
+            models.FilledForm.company_group_id.isnot(None),
+            models.FilledForm.evaluator_id != models.FilledForm.evaluatee_id,
+            campaign_service.issued_snapshot_filter(),
+        )
+    }
 
 
-def build_campaign_evaluation_matrix(campaign_id: int, db: Session, issuance_errors=None, group_ids: list[int] | None = None):
-    assigned_group_ids = campaign_service.get_campaign_assigned_group_ids(campaign_id, db) if group_ids is None else group_ids
+def build_campaign_evaluation_matrix(
+    campaign_id: int, db: Session, issuance_errors=None, group_ids: list[int] | None = None
+):
+    assigned_group_ids = (
+        campaign_service.get_campaign_assigned_group_ids(campaign_id, db) if group_ids is None else group_ids
+    )
     groups = []
     if len(assigned_group_ids) > 0:
         groups = (
@@ -288,7 +373,8 @@ def build_campaign_evaluation_matrix(campaign_id: int, db: Session, issuance_err
     filled_forms_by_pair = {
         (filled_form.company_group_id, filled_form.evaluator_id, filled_form.evaluatee_id): filled_form
         for filled_form in db.query(models.FilledForm).filter(
-            models.FilledForm.campaign_id == campaign_id, models.FilledForm.company_group_id.isnot(None))
+            models.FilledForm.campaign_id == campaign_id, models.FilledForm.company_group_id.isnot(None)
+        )
     }
 
     matrices = []
@@ -296,44 +382,58 @@ def build_campaign_evaluation_matrix(campaign_id: int, db: Session, issuance_err
         employee_rows = people_service.get_group_employees(group.id, db)
         active_member_ids = {person.id for person, _role in employee_rows}
         employees_by_id = {person.id: (person, role) for person, role in employee_rows}
-        group_assignments = [row for row in filled_forms_by_pair.values() if row.company_group_id == group.id and campaign_service.assignment_is_immutable(row)]
-        historical_employee_ids = {employee_id for row in group_assignments for employee_id in (row.evaluator_id, row.evaluatee_id)} - set(employees_by_id)
+        group_assignments = [
+            row
+            for row in filled_forms_by_pair.values()
+            if row.company_group_id == group.id and campaign_service.assignment_is_immutable(row)
+        ]
+        historical_employee_ids = {
+            employee_id for row in group_assignments for employee_id in (row.evaluator_id, row.evaluatee_id)
+        } - set(employees_by_id)
         if historical_employee_ids:
-            for person, role in db.query(models.Employee, models.CompanyRole).join(
-                models.CompanyRole, models.CompanyRole.id == models.Employee.company_role_id,
-            ).filter(models.Employee.id.in_(historical_employee_ids)).all():
+            for person, role in (
+                db.query(models.Employee, models.CompanyRole)
+                .join(
+                    models.CompanyRole,
+                    models.CompanyRole.id == models.Employee.company_role_id,
+                )
+                .filter(models.Employee.id.in_(historical_employee_ids))
+                .all()
+            ):
                 employees_by_id[person.id] = (person, role)
         employee_rows = sorted(employees_by_id.values(), key=lambda item: (item[0].full_name.lower(), item[0].id))
         employees = [person for person, _role in employee_rows]
-        matrices.append({
-            "group_id": group.id,
-            "group_name": group.name,
-            "employees": [
-                {
-                    "id": person.id,
-                    "name": person.full_name,
-                    "role_id": role.id,
-                    "role_name": role.name,
-                    "active": person.id in active_member_ids and person.is_active,
-                }
-                for person, role in employee_rows
-            ],
-            "assignments": [
-                {
-                    "evaluator_id": evaluator.id,
-                    "evaluatee_id": evaluatee.id,
-                    "form_id": filled_form.form_id,
-                    "filled_form_id": filled_form.id,
-                    # Only whether it is locked: per-pair progress would turn the planning
-                    # matrix into a "who evaluates whom" completion view (requirement 7.4).
-                    "issued": campaign_service.assignment_is_immutable(filled_form),
-                }
-                for evaluator in employees
-                for evaluatee in employees
-                for filled_form in [filled_forms_by_pair.get((group.id, evaluator.id, evaluatee.id))]
-                if filled_form is not None
-            ],
-        })
+        matrices.append(
+            {
+                "group_id": group.id,
+                "group_name": group.name,
+                "employees": [
+                    {
+                        "id": person.id,
+                        "name": person.full_name,
+                        "role_id": role.id,
+                        "role_name": role.name,
+                        "active": person.id in active_member_ids and person.is_active,
+                    }
+                    for person, role in employee_rows
+                ],
+                "assignments": [
+                    {
+                        "evaluator_id": evaluator.id,
+                        "evaluatee_id": evaluatee.id,
+                        "form_id": filled_form.form_id,
+                        "filled_form_id": filled_form.id,
+                        # Only whether it is locked: per-pair progress would turn the planning
+                        # matrix into a "who evaluates whom" completion view (requirement 7.4).
+                        "issued": campaign_service.assignment_is_immutable(filled_form),
+                    }
+                    for evaluator in employees
+                    for evaluatee in employees
+                    for filled_form in [filled_forms_by_pair.get((group.id, evaluator.id, evaluatee.id))]
+                    if filled_form is not None
+                ],
+            }
+        )
 
     return {"groups": matrices, "issuance_errors": issuance_errors or []}
 
@@ -345,7 +445,9 @@ def get_campaign_evaluation_rules(*, campaign_id: int, db: Session):
     return build_campaign_rule_matrix(campaign_id, db)
 
 
-def update_campaign_evaluation_rules(*, campaign_id: int, payload: schemas.CampaignEvaluationRulesUpdate, db: Session, manager: models.User):
+def update_campaign_evaluation_rules(
+    *, campaign_id: int, payload: schemas.CampaignEvaluationRulesUpdate, db: Session, manager: models.User
+):
     campaign = db.query(models.Campaign).filter(models.Campaign.id == campaign_id).with_for_update().first()
     if campaign is None:
         raise HTTPException(status_code=404, detail="Campaign not found")
@@ -357,9 +459,7 @@ def update_campaign_evaluation_rules(*, campaign_id: int, payload: schemas.Campa
     for group_id in assigned_group_ids:
         role_ids = {role.id for role in people_service.get_group_roles(group_id, db)}
         valid_role_pairs_by_group[group_id] = {
-            (evaluator_role_id, evaluatee_role_id)
-            for evaluator_role_id in role_ids
-            for evaluatee_role_id in role_ids
+            (evaluator_role_id, evaluatee_role_id) for evaluator_role_id in role_ids for evaluatee_role_id in role_ids
         }
 
     seen_pairs = set()
@@ -376,15 +476,21 @@ def update_campaign_evaluation_rules(*, campaign_id: int, payload: schemas.Campa
             raise HTTPException(status_code=400, detail="Duplicate rule for the same group and role pair")
         seen_pairs.add(unique_key)
 
-    selected_rules = {(rule.company_group_id, rule.evaluator_role_id, rule.evaluatee_role_id): rule.form_id for rule in payload.rules}
+    selected_rules = {
+        (rule.company_group_id, rule.evaluator_role_id, rule.evaluatee_role_id): rule.form_id for rule in payload.rules
+    }
     existing_rules = {
         (rule.company_group_id, rule.evaluator_role_id, rule.evaluatee_role_id): rule
-        for rule in db.query(models.CampaignEvaluationRule).filter(models.CampaignEvaluationRule.campaign_id == campaign_id).all()
+        for rule in db.query(models.CampaignEvaluationRule)
+        .filter(models.CampaignEvaluationRule.campaign_id == campaign_id)
+        .all()
     }
     for key in issued_role_pair_keys(campaign_id, db):
         current = existing_rules.get(key)
         if current is not None and selected_rules.get(key) != current.form_id:
-            raise HTTPException(status_code=409, detail="Form rules used by issued evaluations cannot be changed or removed")
+            raise HTTPException(
+                status_code=409, detail="Form rules used by issued evaluations cannot be changed or removed"
+            )
 
     for key, rule in existing_rules.items():
         if key not in selected_rules:
@@ -394,22 +500,32 @@ def update_campaign_evaluation_rules(*, campaign_id: int, payload: schemas.Campa
     for key, form_id in selected_rules.items():
         if key not in existing_rules:
             group_id, evaluator_role_id, evaluatee_role_id = key
-            db.add(models.CampaignEvaluationRule(
-                campaign_id=campaign_id,
-                company_group_id=group_id,
-                evaluator_role_id=evaluator_role_id,
-                evaluatee_role_id=evaluatee_role_id,
-                form_id=form_id,
-            ))
-    planned = db.query(models.FilledForm).filter(
-        models.FilledForm.campaign_id == campaign_id,
-        campaign_service.unissued_snapshot_filter(),
-        models.FilledForm.company_group_id.isnot(None),
-        models.FilledForm.evaluator_id != models.FilledForm.evaluatee_id,
-    ).all()
-    roles = _employee_roles({employee_id for row in planned for employee_id in (row.evaluator_id, row.evaluatee_id)}, db)
+            db.add(
+                models.CampaignEvaluationRule(
+                    campaign_id=campaign_id,
+                    company_group_id=group_id,
+                    evaluator_role_id=evaluator_role_id,
+                    evaluatee_role_id=evaluatee_role_id,
+                    form_id=form_id,
+                )
+            )
+    planned = (
+        db.query(models.FilledForm)
+        .filter(
+            models.FilledForm.campaign_id == campaign_id,
+            campaign_service.unissued_snapshot_filter(),
+            models.FilledForm.company_group_id.isnot(None),
+            models.FilledForm.evaluator_id != models.FilledForm.evaluatee_id,
+        )
+        .all()
+    )
+    roles = _employee_roles(
+        {employee_id for row in planned for employee_id in (row.evaluator_id, row.evaluatee_id)}, db
+    )
     for assignment in planned:
-        assignment.form_id = selected_rules.get((assignment.company_group_id, roles[assignment.evaluator_id], roles[assignment.evaluatee_id]))
+        assignment.form_id = selected_rules.get(
+            (assignment.company_group_id, roles[assignment.evaluator_id], roles[assignment.evaluatee_id])
+        )
     db.flush()
     campaign_service.unschedule_if_incomplete(campaign, db, manager.id)
     db.commit()
@@ -428,10 +544,15 @@ def get_campaign_evaluation_matrix(*, campaign_id: int, db: Session):
 def validate_matrix_issued_assignments(existing_by_pair, scoped_pairs, selected_pairs):
     issued_pairs = {pair for pair, form in existing_by_pair.items() if campaign_service.assignment_is_immutable(form)}
     if issued_pairs.intersection(scoped_pairs) - selected_pairs:
-        raise HTTPException(status_code=409, detail="Issued evaluations cannot be removed from the matrix. Reload and keep their selections")
+        raise HTTPException(
+            status_code=409,
+            detail="Issued evaluations cannot be removed from the matrix. Reload and keep their selections",
+        )
 
 
-def update_campaign_evaluation_matrix(*, campaign_id: int, payload: schemas.CampaignEvaluationMatrixUpdate, db: Session, manager: models.User):
+def update_campaign_evaluation_matrix(
+    *, campaign_id: int, payload: schemas.CampaignEvaluationMatrixUpdate, db: Session, manager: models.User
+):
     campaign = db.query(models.Campaign).filter(models.Campaign.id == campaign_id).with_for_update().first()
     if campaign is None:
         raise HTTPException(status_code=404, detail="Campaign not found")
@@ -452,12 +573,22 @@ def update_campaign_evaluation_matrix(*, campaign_id: int, payload: schemas.Camp
     self_form_ids = {
         row.employee_id: row.form_id
         for row in db.query(models.CampaignEmployeeSelfEvaluation)
-        .filter(models.CampaignEmployeeSelfEvaluation.campaign_id == campaign_id).all()
+        .filter(models.CampaignEmployeeSelfEvaluation.campaign_id == campaign_id)
+        .all()
     }
-    existing_self_forms = {form.evaluator_id: form for form in existing_forms if form.evaluator_id == form.evaluatee_id and campaign_service.assignment_is_immutable(form)}
-    existing_by_pair = {(filled_form.company_group_id, filled_form.evaluator_id, filled_form.evaluatee_id): filled_form
-                        for filled_form in existing_forms if filled_form.company_group_id is not None}
-    scoped_group_user_pairs.update(pair for pair, assignment in existing_by_pair.items() if campaign_service.assignment_is_immutable(assignment))
+    existing_self_forms = {
+        form.evaluator_id: form
+        for form in existing_forms
+        if form.evaluator_id == form.evaluatee_id and campaign_service.assignment_is_immutable(form)
+    }
+    existing_by_pair = {
+        (filled_form.company_group_id, filled_form.evaluator_id, filled_form.evaluatee_id): filled_form
+        for filled_form in existing_forms
+        if filled_form.company_group_id is not None
+    }
+    scoped_group_user_pairs.update(
+        pair for pair, assignment in existing_by_pair.items() if campaign_service.assignment_is_immutable(assignment)
+    )
 
     seen_assignments = set()
     desired_assignments = set()
@@ -478,7 +609,9 @@ def update_campaign_evaluation_matrix(*, campaign_id: int, payload: schemas.Camp
         evaluator = group_members.get(assignment.evaluator_id)
         evaluatee = group_members.get(assignment.evaluatee_id)
         if evaluator is None or evaluatee is None:
-            raise HTTPException(status_code=400, detail="Assignment employees must be active members of the selected group")
+            raise HTTPException(
+                status_code=400, detail="Assignment employees must be active members of the selected group"
+            )
 
         if unique_group_pair in seen_assignments:
             raise HTTPException(status_code=400, detail="Duplicate matrix assignment")
@@ -491,14 +624,20 @@ def update_campaign_evaluation_matrix(*, campaign_id: int, payload: schemas.Camp
             form_id = self_form_ids.get(assignment.evaluator_id)
             desired_assignments.add((*unique_group_pair, form_id))
             continue
-        form_id = campaign_service.get_form_id_for_employee_pair(campaign_id, assignment.company_group_id, evaluator, evaluatee, db)
+        form_id = campaign_service.get_form_id_for_employee_pair(
+            campaign_id, assignment.company_group_id, evaluator, evaluatee, db
+        )
         desired_assignments.add((*unique_group_pair, form_id))
 
     # Multiple groups can contain the same person, but only one diagonal task may be issued.
     self_tasks = {}
     for task in sorted(desired_assignments, key=lambda item: (item[0], item[1], item[2])):
         group_id, evaluator_id, evaluatee_id, form_id = task
-        if evaluator_id != evaluatee_id or (group_id, evaluator_id, evaluatee_id) in existing_by_pair and campaign_service.assignment_is_immutable(existing_by_pair[(group_id, evaluator_id, evaluatee_id)]):
+        if (
+            evaluator_id != evaluatee_id
+            or (group_id, evaluator_id, evaluatee_id) in existing_by_pair
+            and campaign_service.assignment_is_immutable(existing_by_pair[(group_id, evaluator_id, evaluatee_id)])
+        ):
             continue
         if evaluator_id in self_tasks:
             desired_assignments.remove(task)
@@ -509,12 +648,17 @@ def update_campaign_evaluation_matrix(*, campaign_id: int, payload: schemas.Camp
     for _group_id, evaluator_id, evaluatee_id, _form_id in desired_assignments:
         pair = (evaluator_id, evaluatee_id)
         if pair in selected_people_pairs:
-            raise HTTPException(status_code=409, detail="Only one assignment per evaluator/evaluatee pair is allowed in a campaign")
+            raise HTTPException(
+                status_code=409, detail="Only one assignment per evaluator/evaluatee pair is allowed in a campaign"
+            )
         selected_people_pairs.add(pair)
 
     validate_matrix_issued_assignments(existing_by_pair, scoped_group_user_pairs, seen_assignments)
 
-    desired_by_pair = {(group_id, evaluator_id, evaluatee_id): form_id for group_id, evaluator_id, evaluatee_id, form_id in desired_assignments}
+    desired_by_pair = {
+        (group_id, evaluator_id, evaluatee_id): form_id
+        for group_id, evaluator_id, evaluatee_id, form_id in desired_assignments
+    }
     removed_count = 0
     for pair, existing in existing_by_pair.items():
         if campaign_service.assignment_is_immutable(existing):
@@ -525,18 +669,36 @@ def update_campaign_evaluation_matrix(*, campaign_id: int, payload: schemas.Camp
         else:
             existing.form_id = desired_by_pair[pair]
 
-    remaining_pairs = {(form.evaluator_id, form.evaluatee_id) for form in existing_forms if campaign_service.assignment_is_immutable(form) or (form.company_group_id, form.evaluator_id, form.evaluatee_id) in desired_by_pair}
+    remaining_pairs = {
+        (form.evaluator_id, form.evaluatee_id)
+        for form in existing_forms
+        if campaign_service.assignment_is_immutable(form)
+        or (form.company_group_id, form.evaluator_id, form.evaluatee_id) in desired_by_pair
+    }
     for group_id, evaluator_id, evaluatee_id, form_id in desired_assignments:
-        if (group_id, evaluator_id, evaluatee_id) not in existing_by_pair and (evaluator_id, evaluatee_id) in remaining_pairs:
-            raise HTTPException(status_code=409, detail="This evaluator/evaluatee pair already has an assignment in this campaign")
+        if (group_id, evaluator_id, evaluatee_id) not in existing_by_pair and (
+            evaluator_id,
+            evaluatee_id,
+        ) in remaining_pairs:
+            raise HTTPException(
+                status_code=409, detail="This evaluator/evaluatee pair already has an assignment in this campaign"
+            )
         remaining_pairs.add((evaluator_id, evaluatee_id))
 
     created_count = 0
     for group_id, evaluator_id, evaluatee_id, form_id in desired_assignments:
         if (group_id, evaluator_id, evaluatee_id) in existing_by_pair:
             continue
-        db.add(models.FilledForm(campaign_id=campaign_id, company_group_id=group_id, evaluator_id=evaluator_id,
-                                 evaluatee_id=evaluatee_id, form_id=form_id, answers=[]))
+        db.add(
+            models.FilledForm(
+                campaign_id=campaign_id,
+                company_group_id=group_id,
+                evaluator_id=evaluator_id,
+                evaluatee_id=evaluatee_id,
+                form_id=form_id,
+                answers=[],
+            )
+        )
         created_count += 1
 
     db.flush()
@@ -559,14 +721,21 @@ def issue_ready_campaign_evaluations(*, campaign_id: int, db: Session, manager: 
         raise HTTPException(status_code=409, detail="Only active campaigns can issue planned evaluations")
     now = datetime.now(timezone.utc)
     if campaign.start_date > now or campaign.end_date is not None and campaign.end_date <= now:
-        raise HTTPException(status_code=409, detail="The campaign deadline has passed; extend it before issuing new evaluations")
+        raise HTTPException(
+            status_code=409, detail="The campaign deadline has passed; extend it before issuing new evaluations"
+        )
 
-    planned = db.query(models.FilledForm.form_id).filter(
-        models.FilledForm.campaign_id == campaign_id, campaign_service.unissued_snapshot_filter()).all()
+    planned = (
+        db.query(models.FilledForm.form_id)
+        .filter(models.FilledForm.campaign_id == campaign_id, campaign_service.unissued_snapshot_filter())
+        .all()
+    )
     if not planned:
         raise HTTPException(status_code=409, detail="No planned evaluations are waiting for issuance")
     if any(form_id is None for (form_id,) in planned):
-        raise HTTPException(status_code=409, detail="Assign questionnaires to all planned evaluation pairs before issuing")
+        raise HTTPException(
+            status_code=409, detail="Assign questionnaires to all planned evaluation pairs before issuing"
+        )
     # Issuing checks every row against the current groups and role rules, and reports the ones that no longer match.
     errors = campaign_service.issue_activation_snapshots(campaign, db, actor_user_id=manager.id)
     if errors:
@@ -579,7 +748,9 @@ def issue_ready_campaign_evaluations(*, campaign_id: int, db: Session, manager: 
 def get_campaign_setup_preview(*, campaign_id: int, group_ids: list[int] = [], db: Session):
     if db.query(models.Campaign.id).filter(models.Campaign.id == campaign_id).first() is None:
         raise HTTPException(status_code=404, detail="Campaign not found")
-    if len(group_ids) != len(set(group_ids)) or db.query(models.CompanyGroup.id).filter(models.CompanyGroup.id.in_(group_ids)).count() != len(group_ids):
+    if len(group_ids) != len(set(group_ids)) or db.query(models.CompanyGroup.id).filter(
+        models.CompanyGroup.id.in_(group_ids)
+    ).count() != len(group_ids):
         raise HTTPException(status_code=400, detail="Selected groups must exist and be unique")
     return {
         "rules": build_campaign_rule_matrix(campaign_id, db, group_ids),

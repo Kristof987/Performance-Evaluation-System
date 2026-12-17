@@ -23,10 +23,17 @@ def invite_user(user: models.User, actor: models.User, db: Session, *, enforce_c
     """
     user = db.query(models.User).filter(models.User.id == user.id).populate_existing().with_for_update().one()
     now = datetime.now(timezone.utc)
-    if (enforce_cooldown and user.invitation_status == "sent" and user.invitation_sent_at is not None
-            and (now - user.invitation_sent_at).total_seconds() < INVITATION_COOLDOWN_SECONDS):
-        raise HTTPException(status_code=429, detail="Wait 60 seconds before sending another invitation",
-                            headers={"Retry-After": str(INVITATION_COOLDOWN_SECONDS)})
+    if (
+        enforce_cooldown
+        and user.invitation_status == "sent"
+        and user.invitation_sent_at is not None
+        and (now - user.invitation_sent_at).total_seconds() < INVITATION_COOLDOWN_SECONDS
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Wait 60 seconds before sending another invitation",
+            headers={"Retry-After": str(INVITATION_COOLDOWN_SECONDS)},
+        )
     name = user.employee.full_name if user.employee else user.username
     if demo_account.is_demo(actor):
         # A shared demo login must not create sign-ins or send email to whatever address a visitor typed.
@@ -45,12 +52,17 @@ def invite_user(user: models.User, actor: models.User, db: Session, *, enforce_c
             raise auth0_management.InvitationFailure("external_identity")
         auth0_management.send_set_password_email(user.email)
         user.invitation_status, user.invitation_sent_at, user.invitation_error = "sent", now, None
-        workspace_settings_service.record_audit(db, "accounts", actor, f"Sign-in invitation sent to {name}",
-                                                {"user_id": user.id})
+        workspace_settings_service.record_audit(
+            db, "accounts", actor, f"Sign-in invitation sent to {name}", {"user_id": user.id}
+        )
     except auth0_management.InvitationFailure as failure:
         user.invitation_status, user.invitation_error = "failed", failure.code
-        workspace_settings_service.record_audit(db, "accounts", actor,
-                                                f"Sign-in invitation to {name} failed ({failure.code})",
-                                                {"user_id": user.id, "error": failure.code})
+        workspace_settings_service.record_audit(
+            db,
+            "accounts",
+            actor,
+            f"Sign-in invitation to {name} failed ({failure.code})",
+            {"user_id": user.id, "error": failure.code},
+        )
     db.commit()
     return user

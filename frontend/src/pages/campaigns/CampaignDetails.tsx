@@ -28,8 +28,10 @@ const UNSAVED_TAB_CONFIRM = {
 };
 
 const SETUP_STEPS = [
-  ['groups', UsersRound, 'Participants & groups'], ['pairs', Grid2X2, 'Evaluation assignments'],
-  ['questionnaires', ListChecks, 'Questionnaire assignments'], ['self', UserRound, 'Self-evaluations'],
+  ['groups', UsersRound, 'Participants & groups'],
+  ['pairs', Grid2X2, 'Evaluation assignments'],
+  ['questionnaires', ListChecks, 'Questionnaire assignments'],
+  ['self', UserRound, 'Self-evaluations'],
 ] as const;
 
 // Every campaign gets a fresh page, so nothing from the previous one is left over.
@@ -53,24 +55,75 @@ function CampaignDetailsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = searchParams.get('tab') === 'setup' ? 'setup' : 'overview';
   const requestedSection = searchParams.get('section');
-  const setupSection: SetupSection = requestedSection === 'questionnaires' ? 'questionnaires' : requestedSection === 'pairs' ? 'pairs' : requestedSection === 'self' || requestedSection === 'self-evaluations' ? 'self' : 'groups';
+  const setupSection: SetupSection =
+    requestedSection === 'questionnaires'
+      ? 'questionnaires'
+      : requestedSection === 'pairs'
+        ? 'pairs'
+        : requestedSection === 'self' || requestedSection === 'self-evaluations'
+          ? 'self'
+          : 'groups';
   const lastSetupSection = useRef<SetupSection>(setupSection);
   const previousTab = useRef(tab);
-  const [setupTarget, setSetupTarget] = useState<CampaignIssueSection | null>(() => requestedSection === 'pairs' ? 'matrix' : requestedSection === 'participants' || requestedSection === 'groups' ? 'groups' : requestedSection === 'self-evaluations' ? 'self' : null);
+  const [setupTarget, setSetupTarget] = useState<CampaignIssueSection | null>(() =>
+    requestedSection === 'pairs'
+      ? 'matrix'
+      : requestedSection === 'participants' || requestedSection === 'groups'
+        ? 'groups'
+        : requestedSection === 'self-evaluations'
+          ? 'self'
+          : null,
+  );
   const details = useCampaignDetails(id);
   const {
-    canManageCampaigns, campaign, isEditOpen, isCampaignLoading, campaignError, actionMessage, configurationFeedback,
-    deletionEligibility, eligibilityError, isSetupPreviewLoading, setupPreviewError, campaignGroups, evaluationRules,
-    selfEvaluations, selectedSelfForms, isSavingSelf, hasSelfChanges, handleUpdateSelfForms, selfMessage, selectedGroupIds,
-    selectedMatrixAssignments, groupsMessage, rulesMessage, matrixSaveError, isSavingGroups, isSavingRules, isSavingMatrix,
-    hasEditChanges, hasGroupChanges, hasRuleChanges, hasMatrixChanges, formProgress, matrixReadiness, matrixPlanningReadiness,
-    isIssuingPlanned, openEdit, handleUpdateGroups, handleUpdateRules, handleUpdateMatrix,
+    canManageCampaigns,
+    campaign,
+    isEditOpen,
+    isCampaignLoading,
+    campaignError,
+    actionMessage,
+    configurationFeedback,
+    deletionEligibility,
+    eligibilityError,
+    isSetupPreviewLoading,
+    setupPreviewError,
+    campaignGroups,
+    evaluationRules,
+    selfEvaluations,
+    selectedSelfForms,
+    isSavingSelf,
+    hasSelfChanges,
+    handleUpdateSelfForms,
+    selfMessage,
+    selectedGroupIds,
+    selectedMatrixAssignments,
+    groupsMessage,
+    rulesMessage,
+    matrixSaveError,
+    isSavingGroups,
+    isSavingRules,
+    isSavingMatrix,
+    hasEditChanges,
+    hasGroupChanges,
+    hasRuleChanges,
+    hasMatrixChanges,
+    formProgress,
+    matrixReadiness,
+    matrixPlanningReadiness,
+    isIssuingPlanned,
+    openEdit,
+    handleUpdateGroups,
+    handleUpdateRules,
+    handleUpdateMatrix,
   } = details;
   usePageTitle(campaign?.name, 'Campaigns');
-  const canEdit = canManageCampaigns && !campaign?.isArchived &&
+  const canEdit =
+    canManageCampaigns &&
+    !campaign?.isArchived &&
     (campaign?.status === 'draft' || campaign?.status === 'scheduled' || campaign?.status === 'active');
   // Filling ends for good in Review, so pairs added there could never be issued.
-  const fillingEnded = campaign?.status === 'review' || campaign?.status === 'closed' || campaign?.pausedFromStatus === 'review';
+  const fillingEnded =
+    campaign?.status === 'review' || campaign?.status === 'closed' || campaign?.pausedFromStatus === 'review';
   const canPlanPairs = canManageCampaigns && !campaign?.isArchived && !fillingEnded;
   const canAssignForms = canManageCampaigns && !campaign?.isArchived && !fillingEnded;
   const removedGroupIds = campaignGroups.assignedGroupIds.filter((groupId) => !selectedGroupIds.includes(groupId));
@@ -79,9 +132,20 @@ function CampaignDetailsPage() {
   const setupSaveBusy = isSavingGroups || isSavingMatrix || isSavingRules || isSavingSelf || isIssuingPlanned;
   const pendingChanges = setupDirty || setupSaveBusy || (isEditOpen && hasEditChanges);
   const matrixAutoSaveBlocked = hasSelfChanges || hasGroupChanges;
-  const flags: SetupFlags = { canEdit, canPlanPairs, canAssignForms, fillingEnded, setupDirty, setupSaveBusy, groupSaveBlocked, matrixAutoSaveBlocked };
+  const flags: SetupFlags = {
+    canEdit,
+    canPlanPairs,
+    canAssignForms,
+    fillingEnded,
+    setupDirty,
+    setupSaveBusy,
+    groupSaveBlocked,
+    matrixAutoSaveBlocked,
+  };
   const validSelfForms = new Set(selfEvaluations.forms.map((item) => item.id));
-  const assignedSelfCount = selfEvaluations.participants.filter((person) => validSelfForms.has(selectedSelfForms[person.employeeId] ?? -1)).length;
+  const assignedSelfCount = selfEvaluations.participants.filter((person) =>
+    validSelfForms.has(selectedSelfForms[person.employeeId] ?? -1),
+  ).length;
   const selectedPairs = matrixSelectedCount(selectedMatrixAssignments);
   const ruleGroupKey = evaluationRules.groups.map((group) => group.groupId).join(',');
 
@@ -99,55 +163,120 @@ function CampaignDetailsPage() {
   }, [tab, setupSection, campaign?.id, ruleGroupKey, formProgress.groups]);
 
   const previewPending = campaign?.status === 'scheduled' && (isSetupPreviewLoading || !!setupPreviewError);
-  const groupNames = selectedGroupIds.map((groupId) => campaignGroups.availableGroups.find((group) => group.id === groupId)?.name ?? `Group ${groupId}`);
+  const groupNames = selectedGroupIds.map(
+    (groupId) => campaignGroups.availableGroups.find((group) => group.id === groupId)?.name ?? `Group ${groupId}`,
+  );
   const setupSummaryItems: SetupSummaryItem[] = [
     {
-      section: 'groups', title: 'Groups', value: `${selectedGroupIds.length} ${selectedGroupIds.length === 1 ? 'group' : 'groups'} selected`,
+      section: 'groups',
+      title: 'Groups',
+      value: `${selectedGroupIds.length} ${selectedGroupIds.length === 1 ? 'group' : 'groups'} selected`,
       description: groupNames.length ? groupNames.join(', ') : 'No groups selected',
-      status: hasGroupChanges ? 'Unsaved' : previewPending ? 'Checking' : selectedGroupIds.length && matrixReadiness !== 'empty' ? 'Complete' : 'Incomplete',
-      tone: !hasGroupChanges && !previewPending && selectedGroupIds.length > 0 && matrixReadiness !== 'empty' ? 'complete' : 'neutral',
+      status: hasGroupChanges
+        ? 'Unsaved'
+        : previewPending
+          ? 'Checking'
+          : selectedGroupIds.length && matrixReadiness !== 'empty'
+            ? 'Complete'
+            : 'Incomplete',
+      tone:
+        !hasGroupChanges && !previewPending && selectedGroupIds.length > 0 && matrixReadiness !== 'empty'
+          ? 'complete'
+          : 'neutral',
     },
     {
-      section: 'pairs', title: 'Evaluation pairs', value: `${selectedPairs} ${selectedPairs === 1 ? 'pair' : 'pairs'} selected`,
+      section: 'pairs',
+      title: 'Evaluation pairs',
+      value: `${selectedPairs} ${selectedPairs === 1 ? 'pair' : 'pairs'} selected`,
       description: 'These employees evaluate each other.',
-      status: hasMatrixChanges ? 'Unsaved' : previewPending ? 'Checking' : matrixPlanningReadiness === 'ready' && selectedPairs > 0 ? 'Complete' : selectedPairs ? 'Needs review' : 'Not set',
-      tone: !hasMatrixChanges && !previewPending && matrixPlanningReadiness === 'ready' && selectedPairs > 0 ? 'complete' : 'neutral',
+      status: hasMatrixChanges
+        ? 'Unsaved'
+        : previewPending
+          ? 'Checking'
+          : matrixPlanningReadiness === 'ready' && selectedPairs > 0
+            ? 'Complete'
+            : selectedPairs
+              ? 'Needs review'
+              : 'Not set',
+      tone:
+        !hasMatrixChanges && !previewPending && matrixPlanningReadiness === 'ready' && selectedPairs > 0
+          ? 'complete'
+          : 'neutral',
     },
     {
-      section: 'questionnaires', title: 'Questionnaire assignments',
-      value: previewPending ? 'Checking assignments' : formProgress.required ? `${formProgress.configured} of ${formProgress.required} configured` : 'No required relationships',
-      description: previewPending ? 'Checking required role relationships.' : formProgress.missing ? `${countLabel(formProgress.missing, 'role relationship')} still ${formProgress.missing === 1 ? 'needs' : 'need'} a questionnaire.` : formProgress.required ? 'Required relationships have questionnaires.' : 'Unused role relationships are optional.',
-      status: previewPending ? 'Checking' : formProgress.missing ? 'Incomplete' : hasRuleChanges ? 'Unsaved' : formProgress.required > 0 ? 'Complete' : 'Optional',
-      tone: !previewPending && formProgress.missing > 0 ? 'incomplete' : !previewPending && !hasRuleChanges && formProgress.required > 0 ? 'complete' : 'neutral',
+      section: 'questionnaires',
+      title: 'Questionnaire assignments',
+      value: previewPending
+        ? 'Checking assignments'
+        : formProgress.required
+          ? `${formProgress.configured} of ${formProgress.required} configured`
+          : 'No required relationships',
+      description: previewPending
+        ? 'Checking required role relationships.'
+        : formProgress.missing
+          ? `${countLabel(formProgress.missing, 'role relationship')} still ${formProgress.missing === 1 ? 'needs' : 'need'} a questionnaire.`
+          : formProgress.required
+            ? 'Required relationships have questionnaires.'
+            : 'Unused role relationships are optional.',
+      status: previewPending
+        ? 'Checking'
+        : formProgress.missing
+          ? 'Incomplete'
+          : hasRuleChanges
+            ? 'Unsaved'
+            : formProgress.required > 0
+              ? 'Complete'
+              : 'Optional',
+      tone:
+        !previewPending && formProgress.missing > 0
+          ? 'incomplete'
+          : !previewPending && !hasRuleChanges && formProgress.required > 0
+            ? 'complete'
+            : 'neutral',
     },
     {
-      section: 'self', title: 'Self-evaluations',
-      value: previewPending ? 'Checking participants' : `${assignedSelfCount} of ${selfEvaluations.participants.length} assigned`,
-      description: 'Optional per participant.', status: 'Optional', tone: 'optional',
+      section: 'self',
+      title: 'Self-evaluations',
+      value: previewPending
+        ? 'Checking participants'
+        : `${assignedSelfCount} of ${selfEvaluations.participants.length} assigned`,
+      description: 'Optional per participant.',
+      status: 'Optional',
+      tone: 'optional',
     },
   ];
 
   function changeTab(next: 'overview' | 'setup', section: SetupSection = lastSetupSection.current) {
     if (setupSaveBusy) return false;
     if (setupDirty && !groupsMessage && !matrixSaveError && !rulesMessage && !selfMessage) return false;
-    if (next === tab && (next !== 'setup' || section === setupSection && requestedSection === section)) return true;
+    if (next === tab && (next !== 'setup' || (section === setupSection && requestedSection === section))) return true;
     if (tab === 'setup' && next === 'overview' && pendingChanges) {
-      void confirm(UNSAVED_TAB_CONFIRM).then((ok) => { if (ok) showOverview(); });
+      void confirm(UNSAVED_TAB_CONFIRM).then((ok) => {
+        if (ok) showOverview();
+      });
       return false;
     }
     if (next === 'setup') lastSetupSection.current = section;
     previousTab.current = next;
     setSearchParams((current) => {
       const updated = new URLSearchParams(current);
-      if (next === 'setup') { updated.set('tab', 'setup'); updated.set('section', section); }
-      else { updated.delete('tab'); updated.delete('section'); }
+      if (next === 'setup') {
+        updated.set('tab', 'setup');
+        updated.set('section', section);
+      } else {
+        updated.delete('tab');
+        updated.delete('section');
+      }
       return updated;
     });
     return true;
   }
 
   function openSetupSection(section: CampaignIssueSection) {
-    if (section === 'dates') { openEdit(); return; }
+    if (section === 'dates') {
+      openEdit();
+      return;
+    }
     if (section === 'rules') {
       const missing = formProgress.groups.find((group) => group.firstMissing);
       if (missing) setExpandedRuleGroups((current) => new Set(current).add(missing.groupId));
@@ -160,7 +289,8 @@ function CampaignDetailsPage() {
     previousTab.current = 'overview';
     setSearchParams((current) => {
       const updated = new URLSearchParams(current);
-      updated.delete('tab'); updated.delete('section');
+      updated.delete('tab');
+      updated.delete('section');
       return updated;
     });
   }
@@ -169,21 +299,32 @@ function CampaignDetailsPage() {
     if (!pendingChanges) return;
     event.preventDefault();
     const destination = event.currentTarget.getAttribute('href') ?? '/campaigns';
-    void confirm({ title: 'Leave with unsaved changes?', message: 'Your campaign changes haven’t been saved and will be discarded.', confirmLabel: 'Discard and leave', tone: 'danger' })
-      .then((ok) => { if (ok) navigate(destination); });
+    void confirm({
+      title: 'Leave with unsaved changes?',
+      message: 'Your campaign changes haven’t been saved and will be discarded.',
+      confirmLabel: 'Discard and leave',
+      tone: 'danger',
+    }).then((ok) => {
+      if (ok) navigate(destination);
+    });
   }
 
   useEffect(() => {
     if (previousTab.current === tab) return;
     if (previousTab.current === 'setup' && pendingChanges) {
       // Back/forward left Setup: stay there until the user decides.
-      setSearchParams((current) => {
-        const updated = new URLSearchParams(current);
-        updated.set('tab', 'setup');
-        updated.set('section', lastSetupSection.current);
-        return updated;
-      }, { replace: true });
-      void confirm(UNSAVED_TAB_CONFIRM).then((ok) => { if (ok) showOverview(); });
+      setSearchParams(
+        (current) => {
+          const updated = new URLSearchParams(current);
+          updated.set('tab', 'setup');
+          updated.set('section', lastSetupSection.current);
+          return updated;
+        },
+        { replace: true },
+      );
+      void confirm(UNSAVED_TAB_CONFIRM).then((ok) => {
+        if (ok) showOverview();
+      });
       return;
     }
     previousTab.current = tab;
@@ -199,16 +340,26 @@ function CampaignDetailsPage() {
   const [handledRequest, setHandledRequest] = useState(sectionRequest);
   if (handledRequest !== sectionRequest) {
     setHandledRequest(sectionRequest);
-    if (tab === 'setup' && (requestedSection === 'pairs' || requestedSection === 'groups' || requestedSection === 'participants' || requestedSection === 'self-evaluations')) {
-      setSetupTarget(requestedSection === 'pairs' ? 'matrix' : requestedSection === 'self-evaluations' ? 'self' : 'groups');
+    if (
+      tab === 'setup' &&
+      (requestedSection === 'pairs' ||
+        requestedSection === 'groups' ||
+        requestedSection === 'participants' ||
+        requestedSection === 'self-evaluations')
+    ) {
+      setSetupTarget(
+        requestedSection === 'pairs' ? 'matrix' : requestedSection === 'self-evaluations' ? 'self' : 'groups',
+      );
     }
   }
 
   useEffect(() => {
     if (tab !== 'setup' || !setupTarget || !campaign) return;
     const sectionIds: Partial<Record<CampaignIssueSection, string>> = {
-      groups: 'campaign-groups', rules: 'campaign-form-assignment-rules',
-      self: 'campaign-self-evaluations', matrix: 'campaign-evaluation-matrix',
+      groups: 'campaign-groups',
+      rules: 'campaign-form-assignment-rules',
+      self: 'campaign-self-evaluations',
+      matrix: 'campaign-evaluation-matrix',
     };
     const frame = requestAnimationFrame(() => {
       const section = document.getElementById(sectionIds[setupTarget] ?? '');
@@ -230,8 +381,16 @@ function CampaignDetailsPage() {
   }, [pendingChanges]);
 
   useEffect(() => {
-    if (!canEdit || !hasGroupChanges || isSavingGroups || isSetupPreviewLoading ||
-        groupSaveBlocked || groupsMessage || confirmGroupRemoval) return;
+    if (
+      !canEdit ||
+      !hasGroupChanges ||
+      isSavingGroups ||
+      isSetupPreviewLoading ||
+      groupSaveBlocked ||
+      groupsMessage ||
+      confirmGroupRemoval
+    )
+      return;
     const timer = window.setTimeout(() => {
       if (removedGroupIds.length && (campaign?.status === 'draft' || campaign?.status === 'scheduled')) {
         setConfirmGroupRemoval(true);
@@ -240,34 +399,110 @@ function CampaignDetailsPage() {
       }
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [canEdit, hasGroupChanges, isSavingGroups, isSetupPreviewLoading, groupSaveBlocked,
-    groupsMessage, confirmGroupRemoval, removedGroupIds.length, campaign?.status, handleUpdateGroups]);
+  }, [
+    canEdit,
+    hasGroupChanges,
+    isSavingGroups,
+    isSetupPreviewLoading,
+    groupSaveBlocked,
+    groupsMessage,
+    confirmGroupRemoval,
+    removedGroupIds.length,
+    campaign?.status,
+    handleUpdateGroups,
+  ]);
 
   useEffect(() => {
-    if (!canPlanPairs || !hasMatrixChanges || matrixPlanningReadiness !== 'ready' || matrixAutoSaveBlocked ||
-        isSavingMatrix || isSavingGroups || isSavingRules || isSavingSelf || isIssuingPlanned ||
-        isSetupPreviewLoading || setupPreviewError || matrixSaveError) return;
-    const timer = window.setTimeout(() => { void handleUpdateMatrix(); }, 500);
+    if (
+      !canPlanPairs ||
+      !hasMatrixChanges ||
+      matrixPlanningReadiness !== 'ready' ||
+      matrixAutoSaveBlocked ||
+      isSavingMatrix ||
+      isSavingGroups ||
+      isSavingRules ||
+      isSavingSelf ||
+      isIssuingPlanned ||
+      isSetupPreviewLoading ||
+      setupPreviewError ||
+      matrixSaveError
+    )
+      return;
+    const timer = window.setTimeout(() => {
+      void handleUpdateMatrix();
+    }, 500);
     return () => window.clearTimeout(timer);
-  }, [canPlanPairs, hasMatrixChanges, matrixPlanningReadiness, matrixAutoSaveBlocked,
-    isSavingMatrix, isSavingGroups, isSavingRules, isSavingSelf, isIssuingPlanned,
-    isSetupPreviewLoading, setupPreviewError, matrixSaveError, handleUpdateMatrix]);
+  }, [
+    canPlanPairs,
+    hasMatrixChanges,
+    matrixPlanningReadiness,
+    matrixAutoSaveBlocked,
+    isSavingMatrix,
+    isSavingGroups,
+    isSavingRules,
+    isSavingSelf,
+    isIssuingPlanned,
+    isSetupPreviewLoading,
+    setupPreviewError,
+    matrixSaveError,
+    handleUpdateMatrix,
+  ]);
 
   useEffect(() => {
-    if (!canAssignForms || !hasRuleChanges || setupSaveBusy || hasGroupChanges || hasMatrixChanges ||
-        isSetupPreviewLoading || setupPreviewError || rulesMessage) return;
-    const timer = window.setTimeout(() => { void handleUpdateRules(); }, 500);
+    if (
+      !canAssignForms ||
+      !hasRuleChanges ||
+      setupSaveBusy ||
+      hasGroupChanges ||
+      hasMatrixChanges ||
+      isSetupPreviewLoading ||
+      setupPreviewError ||
+      rulesMessage
+    )
+      return;
+    const timer = window.setTimeout(() => {
+      void handleUpdateRules();
+    }, 500);
     return () => window.clearTimeout(timer);
-  }, [canAssignForms, hasRuleChanges, setupSaveBusy, hasGroupChanges, hasMatrixChanges,
-    isSetupPreviewLoading, setupPreviewError, rulesMessage, handleUpdateRules]);
+  }, [
+    canAssignForms,
+    hasRuleChanges,
+    setupSaveBusy,
+    hasGroupChanges,
+    hasMatrixChanges,
+    isSetupPreviewLoading,
+    setupPreviewError,
+    rulesMessage,
+    handleUpdateRules,
+  ]);
 
   useEffect(() => {
-    if (!canEdit || !hasSelfChanges || setupSaveBusy || hasGroupChanges || hasMatrixChanges ||
-        isSetupPreviewLoading || setupPreviewError || selfMessage) return;
-    const timer = window.setTimeout(() => { void handleUpdateSelfForms(); }, 500);
+    if (
+      !canEdit ||
+      !hasSelfChanges ||
+      setupSaveBusy ||
+      hasGroupChanges ||
+      hasMatrixChanges ||
+      isSetupPreviewLoading ||
+      setupPreviewError ||
+      selfMessage
+    )
+      return;
+    const timer = window.setTimeout(() => {
+      void handleUpdateSelfForms();
+    }, 500);
     return () => window.clearTimeout(timer);
-  }, [canEdit, hasSelfChanges, setupSaveBusy, hasGroupChanges, hasMatrixChanges,
-    isSetupPreviewLoading, setupPreviewError, selfMessage, handleUpdateSelfForms]);
+  }, [
+    canEdit,
+    hasSelfChanges,
+    setupSaveBusy,
+    hasGroupChanges,
+    hasMatrixChanges,
+    isSetupPreviewLoading,
+    setupPreviewError,
+    selfMessage,
+    handleUpdateSelfForms,
+  ]);
 
   function retryGroupSave() {
     if (removedGroupIds.length && (campaign?.status === 'draft' || campaign?.status === 'scheduled')) {
@@ -324,45 +559,134 @@ function CampaignDetailsPage() {
         <CampaignDetailHeader campaign={campaign} details={details} canEdit={canEdit} onLeave={confirmLeaveCampaign} />
 
         <nav className="campaign-detail-tabs" aria-label="Campaign detail views">
-          <button type="button" className={tab === 'overview' ? 'active' : ''} aria-current={tab === 'overview' ? 'page' : undefined} onClick={() => changeTab('overview')}>Overview</button>
-          <button type="button" className={tab === 'setup' ? 'active' : ''} aria-current={tab === 'setup' ? 'page' : undefined} onClick={() => changeTab('setup')}>Setup &amp; Assignments</button>
+          <button
+            type="button"
+            className={tab === 'overview' ? 'active' : ''}
+            aria-current={tab === 'overview' ? 'page' : undefined}
+            onClick={() => changeTab('overview')}
+          >
+            Overview
+          </button>
+          <button
+            type="button"
+            className={tab === 'setup' ? 'active' : ''}
+            aria-current={tab === 'setup' ? 'page' : undefined}
+            onClick={() => changeTab('setup')}
+          >
+            Setup &amp; Assignments
+          </button>
         </nav>
 
-        {actionMessage !== '' && <InlineMessage tone={messageTone(actionMessage)} className="campaign-inline-message">{actionMessage}</InlineMessage>}
-        {configurationFeedback && <CampaignValidationPanel feedback={configurationFeedback} onNavigate={navigateToIssue} />}
-        {canManageCampaigns && (campaign.status === 'draft' || campaign.status === 'scheduled') &&
-          (eligibilityError || (deletionEligibility && !deletionEligibility.can_delete && deletionEligibility.reason)) && (
-            <InlineMessage tone={eligibilityError ? 'error' : 'info'} className="campaign-inline-message">{eligibilityError || deletionEligibility?.reason}</InlineMessage>
+        {actionMessage !== '' && (
+          <InlineMessage tone={messageTone(actionMessage)} className="campaign-inline-message">
+            {actionMessage}
+          </InlineMessage>
+        )}
+        {configurationFeedback && (
+          <CampaignValidationPanel feedback={configurationFeedback} onNavigate={navigateToIssue} />
+        )}
+        {canManageCampaigns &&
+          (campaign.status === 'draft' || campaign.status === 'scheduled') &&
+          (eligibilityError ||
+            (deletionEligibility && !deletionEligibility.can_delete && deletionEligibility.reason)) && (
+            <InlineMessage tone={eligibilityError ? 'error' : 'info'} className="campaign-inline-message">
+              {eligibilityError || deletionEligibility?.reason}
+            </InlineMessage>
           )}
 
-        {tab === 'overview' && <CampaignOverviewTab campaign={campaign} getAccessToken={getAccessToken} canReadReports={canReadReports} summary={setupSummaryItems}
-          onOpenSection={(section) => openSetupSection(section === 'pairs' ? 'matrix' : section === 'questionnaires' ? 'rules' : section)} onLeave={confirmLeaveCampaign} />}
+        {tab === 'overview' && (
+          <CampaignOverviewTab
+            campaign={campaign}
+            getAccessToken={getAccessToken}
+            canReadReports={canReadReports}
+            summary={setupSummaryItems}
+            onOpenSection={(section) =>
+              openSetupSection(section === 'pairs' ? 'matrix' : section === 'questionnaires' ? 'rules' : section)
+            }
+            onLeave={confirmLeaveCampaign}
+          />
+        )}
 
-        {tab === 'setup' && <div className="campaign-setup-workspace">
-          <nav className="campaign-setup-nav" aria-label="Setup sections">
-            {SETUP_STEPS.map(([section, Icon, label]) => {
-              const complete = setupSummaryItems.find((item) => item.section === section)?.tone === 'complete';
-              return <button key={section} type="button" className={setupSection === section ? 'active' : complete ? 'complete' : ''}
-                aria-current={setupSection === section ? 'step' : undefined} onClick={() => changeTab('setup', section)}>
-                <Icon size={17} aria-hidden="true" /><strong>{label}</strong></button>;
-            })}
-          </nav>
-          {setupPreviewError && <InlineMessage tone="error" className="campaign-inline-message">{setupPreviewError}</InlineMessage>}
-          {setupSection === 'groups' && <CampaignGroupsStep campaign={campaign} details={details} flags={flags} getAccessToken={getAccessToken}
-            onRetrySave={retryGroupSave} onContinue={() => changeTab('setup', 'pairs')} />}
-          {setupSection === 'pairs' && <CampaignMatrixStep campaign={campaign} details={details} flags={flags}
-            activeGroupId={activeMatrixGroupId} onActiveGroupChange={setActiveMatrixGroupId} minimum={matrixMinimum} onMinimumChange={setMatrixMinimum}
-            onConfigureQuestionnaires={() => openSetupSection('rules')} onConfigureSelf={() => openSetupSection('self')} />}
-          {setupSection === 'questionnaires' && <CampaignQuestionnaireStep campaign={campaign} details={details} flags={flags}
-            expandedGroups={expandedRuleGroups} onToggleGroup={toggleRuleGroup}
-            onOpenPairs={() => changeTab('setup', 'pairs')} onOpenSelf={() => changeTab('setup', 'self')} />}
-          {setupSection === 'self' && <CampaignSelfStep campaign={campaign} details={details} flags={flags} assignedCount={assignedSelfCount}
-            expanded={selfExpanded} onToggleExpanded={() => setSelfExpanded((open) => !open)} />}
-        </div>}
+        {tab === 'setup' && (
+          <div className="campaign-setup-workspace">
+            <nav className="campaign-setup-nav" aria-label="Setup sections">
+              {SETUP_STEPS.map(([section, Icon, label]) => {
+                const complete = setupSummaryItems.find((item) => item.section === section)?.tone === 'complete';
+                return (
+                  <button
+                    key={section}
+                    type="button"
+                    className={setupSection === section ? 'active' : complete ? 'complete' : ''}
+                    aria-current={setupSection === section ? 'step' : undefined}
+                    onClick={() => changeTab('setup', section)}
+                  >
+                    <Icon size={17} aria-hidden="true" />
+                    <strong>{label}</strong>
+                  </button>
+                );
+              })}
+            </nav>
+            {setupPreviewError && (
+              <InlineMessage tone="error" className="campaign-inline-message">
+                {setupPreviewError}
+              </InlineMessage>
+            )}
+            {setupSection === 'groups' && (
+              <CampaignGroupsStep
+                campaign={campaign}
+                details={details}
+                flags={flags}
+                getAccessToken={getAccessToken}
+                onRetrySave={retryGroupSave}
+                onContinue={() => changeTab('setup', 'pairs')}
+              />
+            )}
+            {setupSection === 'pairs' && (
+              <CampaignMatrixStep
+                campaign={campaign}
+                details={details}
+                flags={flags}
+                activeGroupId={activeMatrixGroupId}
+                onActiveGroupChange={setActiveMatrixGroupId}
+                minimum={matrixMinimum}
+                onMinimumChange={setMatrixMinimum}
+                onConfigureQuestionnaires={() => openSetupSection('rules')}
+                onConfigureSelf={() => openSetupSection('self')}
+              />
+            )}
+            {setupSection === 'questionnaires' && (
+              <CampaignQuestionnaireStep
+                campaign={campaign}
+                details={details}
+                flags={flags}
+                expandedGroups={expandedRuleGroups}
+                onToggleGroup={toggleRuleGroup}
+                onOpenPairs={() => changeTab('setup', 'pairs')}
+                onOpenSelf={() => changeTab('setup', 'self')}
+              />
+            )}
+            {setupSection === 'self' && (
+              <CampaignSelfStep
+                campaign={campaign}
+                details={details}
+                flags={flags}
+                assignedCount={assignedSelfCount}
+                expanded={selfExpanded}
+                onToggleExpanded={() => setSelfExpanded((open) => !open)}
+              />
+            )}
+          </div>
+        )}
       </div>
 
-      <CampaignDetailModals campaign={campaign} details={details} canEdit={canEdit} removedGroupIds={removedGroupIds}
-        groupRemovalOpen={confirmGroupRemoval} onGroupRemovalClosed={() => setConfirmGroupRemoval(false)} />
+      <CampaignDetailModals
+        campaign={campaign}
+        details={details}
+        canEdit={canEdit}
+        removedGroupIds={removedGroupIds}
+        groupRemovalOpen={confirmGroupRemoval}
+        onGroupRemovalClosed={() => setConfirmGroupRemoval(false)}
+      />
     </CampaignPage>
   );
 }

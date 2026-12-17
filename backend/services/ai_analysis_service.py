@@ -17,15 +17,25 @@ from services import question_analytics_service
 from services import reporting_service
 from services import section_scoring_service
 from services.ai_analysis_models import (
-    DataQualityWarning, EmployeeAnalysisContext,
-    EvaluatorCategoryComparison, EvidenceReference,
-    OverallStatistics, QualitativeEvidence, QuantitativeStatistics,
-    QuestionEvidence, RatingDistributionBin, SectionStatistics,
+    DataQualityWarning,
+    EmployeeAnalysisContext,
+    EvaluatorCategoryComparison,
+    EvidenceReference,
+    OverallStatistics,
+    QualitativeEvidence,
+    QuantitativeStatistics,
+    QuestionEvidence,
+    RatingDistributionBin,
+    SectionStatistics,
 )
 
 
 def _issued_questions(snapshot: object) -> list[tuple[dict, int | None, str | None]]:
-    if not isinstance(snapshot, dict) or snapshot.get("schema_version") != 2 or not isinstance(snapshot.get("questions"), list):
+    if (
+        not isinstance(snapshot, dict)
+        or snapshot.get("schema_version") != 2
+        or not isinstance(snapshot.get("questions"), list)
+    ):
         raise ValueError("unsupported_snapshot_schema")
     issued = []
     for block in snapshot["questions"]:
@@ -33,9 +43,14 @@ def _issued_questions(snapshot: object) -> list[tuple[dict, int | None, str | No
             raise ValueError("malformed_snapshot")
         if block.get("type") == "section":
             section_id, section, questions = block.get("section_id"), block.get("section"), block.get("questions")
-            if (type(section_id) is not int or section_id <= 0 or not isinstance(section, dict)
-                    or not isinstance(section.get("name"), str) or not section["name"].strip()
-                    or not isinstance(questions, list)):
+            if (
+                type(section_id) is not int
+                or section_id <= 0
+                or not isinstance(section, dict)
+                or not isinstance(section.get("name"), str)
+                or not section["name"].strip()
+                or not isinstance(questions, list)
+            ):
                 raise ValueError("malformed_snapshot")
             issued.extend((question, section_id, section["name"]) for question in questions)
         elif block.get("type") == "question":
@@ -44,9 +59,13 @@ def _issued_questions(snapshot: object) -> list[tuple[dict, int | None, str | No
             raise ValueError("malformed_snapshot")
     ids = []
     for question, _, _ in issued:
-        if (not isinstance(question, dict) or not isinstance(question.get("id"), str)
-                or not question["id"].strip() or not isinstance(question.get("text"), str)
-                or not question["text"].strip()):
+        if (
+            not isinstance(question, dict)
+            or not isinstance(question.get("id"), str)
+            or not question["id"].strip()
+            or not isinstance(question.get("text"), str)
+            or not question["text"].strip()
+        ):
             raise ValueError("malformed_snapshot")
         ids.append(question["id"])
     if len(ids) != len(set(ids)) or not ids:
@@ -81,8 +100,10 @@ def redact_names(text: str, employee: str | None, colleagues: list[str]) -> str:
     employee and a colleague (a common surname) counts as a colleague.
     """
     placeholders: dict[str, str] = {}
-    for name, placeholder in [*((name, "[colleague]") for name in colleagues if name != employee),
-                              *([(employee, "[the employee]")] if employee else [])]:
+    for name, placeholder in [
+        *((name, "[colleague]") for name in colleagues if name != employee),
+        *([(employee, "[the employee]")] if employee else []),
+    ]:
         full = " ".join(name.split())
         for part in [full, *full.split()]:
             if len(part) >= 3:
@@ -105,33 +126,54 @@ def _statistics(observations: list[tuple[int, float, str]], *, minimum: int = 1)
     scores = [item[1] for item in observations]
     counts = Counter(item[0] for item in observations)
     return QuantitativeStatistics(
-        availability="available", answer_count=len(observations),
+        availability="available",
+        answer_count=len(observations),
         average_normalized=round(mean(scores), 2),
-        original_distribution=[RatingDistributionBin(original_value=value, count=count) for value, count in sorted(counts.items())],
+        original_distribution=[
+            RatingDistributionBin(original_value=value, count=count) for value, count in sorted(counts.items())
+        ],
         evidence_ids=sorted({item[2] for item in observations}),
     )
 
 
 def _section_stat(result: section_scoring_service.ScoreResult, evidence_ids: set[str]) -> QuantitativeStatistics:
     if result.availability != "available":
-        return QuantitativeStatistics(availability=result.availability, answer_count=0 if result.availability == "no_data" else None)
-    return QuantitativeStatistics(availability="available", answer_count=result.contributor_count,
-                                   average_normalized=round(result.score, 2), evidence_ids=sorted(evidence_ids))
+        return QuantitativeStatistics(
+            availability=result.availability, answer_count=0 if result.availability == "no_data" else None
+        )
+    return QuantitativeStatistics(
+        availability="available",
+        answer_count=result.contributor_count,
+        average_normalized=round(result.score, 2),
+        evidence_ids=sorted(evidence_ids),
+    )
 
 
-def build_employee_analysis_context(db: Session, campaign_id: int, employee_id: int, *,
-                                    actor: models.User) -> EmployeeAnalysisContext:
+def build_employee_analysis_context(
+    db: Session, campaign_id: int, employee_id: int, *, actor: models.User
+) -> EmployeeAnalysisContext:
     campaign = reporting_service.require_reports_access(campaign_id, actor, db)
     assert campaign is not None
     if db.query(models.Employee.id).filter(models.Employee.id == employee_id).first() is None:
         raise HTTPException(status_code=404, detail="Employee not found")
-    rows = db.query(models.FilledForm).filter(models.FilledForm.campaign_id == campaign_id, models.FilledForm.evaluatee_id == employee_id).order_by(models.FilledForm.id).all()
+    rows = (
+        db.query(models.FilledForm)
+        .filter(models.FilledForm.campaign_id == campaign_id, models.FilledForm.evaluatee_id == employee_id)
+        .order_by(models.FilledForm.id)
+        .all()
+    )
     # Match Reports' object boundary: assigned evaluatees or assigned-group members.
     groups = [group.id for group in reporting_service.assigned_campaign_groups(campaign_id, db)]
-    member = (db.query(models.employee_company_groups.c.employee_id).filter(
-        models.employee_company_groups.c.employee_id == employee_id,
-        models.employee_company_groups.c.company_group_id.in_(groups),
-    ).first() if groups else None)
+    member = (
+        db.query(models.employee_company_groups.c.employee_id)
+        .filter(
+            models.employee_company_groups.c.employee_id == employee_id,
+            models.employee_company_groups.c.company_group_id.in_(groups),
+        )
+        .first()
+        if groups
+        else None
+    )
     if not rows and member is None:
         raise HTTPException(status_code=404, detail="Employee is not part of this campaign report")
 
@@ -165,8 +207,10 @@ def build_employee_analysis_context(db: Session, campaign_id: int, employee_id: 
             if definition is None:
                 continue
             key, metadata = definition
-            labels = {name: question.get(name) if isinstance(question.get(name), str) else None
-                      for name in ("min_label", "max_label")}
+            labels = {
+                name: question.get(name) if isinstance(question.get(name), str) else None
+                for name in ("min_label", "max_label")
+            }
             definitions.setdefault(key, {**metadata, "section_name": section_name, **labels})
             question_id = question["id"]
             if question_id in duplicates or question_id not in answers:
@@ -174,12 +218,21 @@ def build_employee_analysis_context(db: Session, campaign_id: int, employee_id: 
             value = answers[question_id]
             evidence_type = "rating" if metadata["category"] == "rating" else "text"
             evidence_id = f"form:{assignment.id}:question:{question_id}:{evidence_type}"
-            reference = EvidenceReference(evidence_id=evidence_id, filled_form_id=assignment.id,
-                                          question_id=question_id, question_text=question["text"],
-                                          section_id=section_id, section_name=section_name, category=category)
+            reference = EvidenceReference(
+                evidence_id=evidence_id,
+                filled_form_id=assignment.id,
+                question_id=question_id,
+                question_text=question["text"],
+                section_id=section_id,
+                section_name=section_name,
+                category=category,
+            )
             if metadata["category"] == "rating":
-                normalized = (section_scoring_service.normalize_rating(value, metadata["scale_min"], metadata["scale_max"])
-                              if type(value) is int else None)
+                normalized = (
+                    section_scoring_service.normalize_rating(value, metadata["scale_min"], metadata["scale_max"])
+                    if type(value) is int
+                    else None
+                )
                 if normalized is None:
                     continue
                 observations[(key, category)].append((value, normalized, evidence_id))
@@ -211,16 +264,26 @@ def build_employee_analysis_context(db: Session, campaign_id: int, employee_id: 
         people = db.query(models.Employee.id, models.Employee.full_name).all()
         employee_name = next((name for person_id, name in people if person_id == employee_id), None)
         colleagues = [name for _, name in people if name]
-        for reference, text, author in sorted(peer_text, key=lambda item: hashlib.sha256(item[0].evidence_id.encode()).hexdigest()):
+        for reference, text, author in sorted(
+            peer_text, key=lambda item: hashlib.sha256(item[0].evidence_id.encode()).hexdigest()
+        ):
             references[reference.evidence_id] = reference
-            text_evidence.append(QualitativeEvidence(
-                reference=reference, response_text=redact_names(text[:MAX_COMMENT_CHARACTERS], employee_name, colleagues),
-                author_key=hashlib.sha256(f"{campaign_id}:{author}".encode()).hexdigest()[:16]))
+            text_evidence.append(
+                QualitativeEvidence(
+                    reference=reference,
+                    response_text=redact_names(text[:MAX_COMMENT_CHARACTERS], employee_name, colleagues),
+                    author_key=hashlib.sha256(f"{campaign_id}:{author}".encode()).hexdigest()[:16],
+                )
+            )
 
     results = section_scoring_service.employee_scores(scored, campaign_id, employee_id)
-    released_peer_keys = {item["key"] for item in question_analytics_service.build_question_report(
-        campaign_id, actor, db, employee_id=employee_id, evaluation_type="peer")["questions"]
-        if item["availability"] == "available"}
+    released_peer_keys = {
+        item["key"]
+        for item in question_analytics_service.build_question_report(
+            campaign_id, actor, db, employee_id=employee_id, evaluation_type="peer"
+        )["questions"]
+        if item["availability"] == "available"
+    }
     questions = []
     released_ids: set[str] = set()
     for key, definition in sorted(definitions.items()):
@@ -233,43 +296,94 @@ def build_employee_analysis_context(db: Session, campaign_id: int, employee_id: 
         released_ids.update(peer.evidence_ids + self_result.evidence_ids)
         if definition["category"] != "rating":
             continue
-        questions.append(QuestionEvidence(question_key=key, question_text=definition["text"], question_type=definition["type"],
-                                          section_id=definition["section_id"], section_name=definition["section_name"],
-                                          scale_min=definition["scale_min"], scale_max=definition["scale_max"],
-                                          min_label=definition.get("min_label"), max_label=definition.get("max_label"),
-                                          peer=peer, self_evaluation=self_result))
+        questions.append(
+            QuestionEvidence(
+                question_key=key,
+                question_text=definition["text"],
+                question_type=definition["type"],
+                section_id=definition["section_id"],
+                section_name=definition["section_name"],
+                scale_min=definition["scale_min"],
+                scale_max=definition["scale_max"],
+                min_label=definition.get("min_label"),
+                max_label=definition.get("max_label"),
+                peer=peer,
+                self_evaluation=self_result,
+            )
+        )
 
     sections = []
     comparisons = []
+
     def latest_refs(section_id: int, category: str) -> set[str]:
-        forms = {value[1] for (section, kind, _), value in latest_section_form.items()
-                 if section == section_id and kind == category}
+        forms = {
+            value[1]
+            for (section, kind, _), value in latest_section_form.items()
+            if section == section_id and kind == category
+        }
         return {ref for ref in section_refs[(section_id, category)] if references[ref].filled_form_id in forms}
 
     for section_id in sorted(results.peer_sections):
         peer = _section_stat(results.peer_sections[section_id], latest_refs(section_id, "peer"))
         self_result = _section_stat(results.self_sections[section_id], latest_refs(section_id, "self"))
         released_ids.update(peer.evidence_ids + self_result.evidence_ids)
-        sections.append(SectionStatistics(section_id=section_id, section_name=section_names.get(section_id, "Unnamed section"),
-                                          peer=peer, self_evaluation=self_result))
+        sections.append(
+            SectionStatistics(
+                section_id=section_id,
+                section_name=section_names.get(section_id, "Unnamed section"),
+                peer=peer,
+                self_evaluation=self_result,
+            )
+        )
         if peer.average_normalized is not None and self_result.average_normalized is not None:
             raw_peer = results.peer_sections[section_id].score
             raw_self = results.self_sections[section_id].score
-            comparisons.append(EvaluatorCategoryComparison(section_id=section_id, peer_average=round(raw_peer, 2),
-                                                             self_average=round(raw_self, 2), self_minus_peer=round(raw_self - raw_peer, 2),
-                                                             evidence_ids=sorted(set(peer.evidence_ids + self_result.evidence_ids))))
-    peer_ids = {ref for section in sections if section.peer.availability == "available" for ref in section.peer.evidence_ids}
-    self_ids = {ref for section in sections if section.self_evaluation.availability == "available" for ref in section.self_evaluation.evidence_ids}
-    overall = OverallStatistics(peer=_section_stat(results.overall_peer, peer_ids),
-                                self_evaluation=_section_stat(results.overall_self, self_ids))
+            comparisons.append(
+                EvaluatorCategoryComparison(
+                    section_id=section_id,
+                    peer_average=round(raw_peer, 2),
+                    self_average=round(raw_self, 2),
+                    self_minus_peer=round(raw_self - raw_peer, 2),
+                    evidence_ids=sorted(set(peer.evidence_ids + self_result.evidence_ids)),
+                )
+            )
+    peer_ids = {
+        ref for section in sections if section.peer.availability == "available" for ref in section.peer.evidence_ids
+    }
+    self_ids = {
+        ref
+        for section in sections
+        if section.self_evaluation.availability == "available"
+        for ref in section.self_evaluation.evidence_ids
+    }
+    overall = OverallStatistics(
+        peer=_section_stat(results.overall_peer, peer_ids),
+        self_evaluation=_section_stat(results.overall_self, self_ids),
+    )
     if peer_text and not peer_text_released:
-        warnings.append(DataQualityWarning(code="peer_text_withheld", message="Colleagues' written comments are left out: fewer than two colleagues wrote one."))
-    if any(question.peer.availability == "suppressed" for question in questions) or any(section.peer.availability == "suppressed" for section in sections):
-        warnings.append(DataQualityWarning(code="insufficient_peer_reviewers", message="Peer results with fewer than two distinct reviewers are suppressed."))
+        warnings.append(
+            DataQualityWarning(
+                code="peer_text_withheld",
+                message="Colleagues' written comments are left out: fewer than two colleagues wrote one.",
+            )
+        )
+    if any(question.peer.availability == "suppressed" for question in questions) or any(
+        section.peer.availability == "suppressed" for section in sections
+    ):
+        warnings.append(
+            DataQualityWarning(
+                code="insufficient_peer_reviewers",
+                message="Peer results with fewer than two distinct reviewers are suppressed.",
+            )
+        )
     visible_evidence = released_ids | {item.reference.evidence_id for item in text_evidence}
     return EmployeeAnalysisContext(
-        campaign_id=campaign_id, evaluatee_employee_id=employee_id,
-        questions=questions, sections=sections, overall=overall, comparisons=comparisons,
+        campaign_id=campaign_id,
+        evaluatee_employee_id=employee_id,
+        questions=questions,
+        sections=sections,
+        overall=overall,
+        comparisons=comparisons,
         qualitative_evidence=text_evidence,
         evidence_references=[references[key] for key in sorted(visible_evidence)],
         warnings=warnings,

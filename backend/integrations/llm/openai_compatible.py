@@ -5,6 +5,7 @@ the schema itself and asking for a plain JSON object with the schema in the inst
 Either way the answer is validated against our own schema. `reasoning_effort` is passed on only
 when configured (e.g. "none" for a local thinking model).
 """
+
 import json
 import logging
 import time
@@ -31,21 +32,29 @@ class OpenAICompatibleProvider:
     def generate_structured(self, *, instructions, user, schema, temperature, retries) -> StructuredResult:
         strict_schema = to_strict_json_schema(schema)
         if self.settings.json_mode == "schema":
-            response_format = {"type": "json_schema",
-                               "json_schema": {"name": schema.__name__, "strict": True, "schema": strict_schema}}
+            response_format = {
+                "type": "json_schema",
+                "json_schema": {"name": schema.__name__, "strict": True, "schema": strict_schema},
+            }
             system = list(instructions)
         else:
             response_format = {"type": "json_object"}
-            system = [*instructions, "Respond with one JSON object that follows this JSON schema exactly:\n"
-                      + json.dumps(strict_schema, ensure_ascii=False)]
+            system = [
+                *instructions,
+                "Respond with one JSON object that follows this JSON schema exactly:\n"
+                + json.dumps(strict_schema, ensure_ascii=False),
+            ]
         started = time.monotonic()
         try:
-            client = OpenAI(api_key=self.settings.api_key, base_url=self.settings.base_url,
-                            timeout=self.settings.timeout, max_retries=retries)
+            client = OpenAI(
+                api_key=self.settings.api_key,
+                base_url=self.settings.base_url,
+                timeout=self.settings.timeout,
+                max_retries=retries,
+            )
             response = client.chat.completions.create(
                 model=self.settings.model,
-                messages=[*({"role": "system", "content": text} for text in system),
-                          {"role": "user", "content": user}],
+                messages=[*({"role": "system", "content": text} for text in system), {"role": "user", "content": user}],
                 response_format=response_format,
                 max_tokens=self.settings.max_output_tokens,
                 **self.sampling(temperature),
@@ -58,7 +67,9 @@ class OpenAICompatibleProvider:
         except APIStatusError as error:
             # Only the status code is logged: the server's message may echo the evaluation data sent.
             logger.warning("OpenAI-compatible request failed: code=%s model=%s", error.status_code, self.settings.model)
-            raise LLMError("invalid_configuration" if error.status_code in _CONFIGURATION_CODES else "unavailable") from None
+            raise LLMError(
+                "invalid_configuration" if error.status_code in _CONFIGURATION_CODES else "unavailable"
+            ) from None
         except APIError:
             raise LLMError("unavailable") from None
         except Exception:
@@ -72,7 +83,9 @@ class OpenAICompatibleProvider:
             raise LLMError("refused")
         usage = response.usage
         return StructuredResult(
-            parsed=validated(schema, message.content), provider=self.name, model=self.settings.model,
+            parsed=validated(schema, message.content),
+            provider=self.name,
+            model=self.settings.model,
             input_tokens=getattr(usage, "prompt_tokens", 0) or 0,
             output_tokens=getattr(usage, "completion_tokens", 0) or 0,
             latency_ms=round((time.monotonic() - started) * 1000),

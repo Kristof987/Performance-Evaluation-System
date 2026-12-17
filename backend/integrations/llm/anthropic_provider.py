@@ -19,8 +19,9 @@ class AnthropicProvider:
     def generate_structured(self, *, instructions, user, schema, temperature, retries) -> StructuredResult:
         started = time.monotonic()
         try:
-            client = anthropic.Anthropic(api_key=self.settings.api_key, timeout=self.settings.timeout,
-                                         max_retries=retries)
+            client = anthropic.Anthropic(
+                api_key=self.settings.api_key, timeout=self.settings.timeout, max_retries=retries
+            )
             response = client.messages.parse(
                 model=self.settings.model,
                 max_tokens=self.settings.max_output_tokens,
@@ -48,7 +49,8 @@ class AnthropicProvider:
         usage = response.usage
         return StructuredResult(
             parsed=validated(schema, parsed) if parsed is not None else None,
-            provider=self.name, model=self.settings.model,
+            provider=self.name,
+            model=self.settings.model,
             input_tokens=getattr(usage, "input_tokens", 0) or 0,
             output_tokens=getattr(usage, "output_tokens", 0) or 0,
             latency_ms=round((time.monotonic() - started) * 1000),

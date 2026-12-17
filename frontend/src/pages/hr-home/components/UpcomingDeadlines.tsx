@@ -55,7 +55,9 @@ function UpcomingDeadlines({ deadlines, currentDate, onOpenCampaign }: UpcomingD
                 {getDeadlineLabel(deadline.deadline_type)}
               </span>
             </span>
-            <span className="upcoming-relative">{currentDate ? formatRelativeDate(deadline.date, currentDate) : null}</span>
+            <span className="upcoming-relative">
+              {currentDate ? formatRelativeDate(deadline.date, currentDate) : null}
+            </span>
           </button>
         ))}
       </div>

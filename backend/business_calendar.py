@@ -24,4 +24,3 @@ def campaign_instant(value: date | datetime | None) -> datetime | None:
             raise ValueError("Campaign timestamps must include a timezone")
         return value.astimezone(timezone.utc)
     return datetime.combine(value, time.min, tzinfo=BUSINESS_TIMEZONE).astimezone(timezone.utc)
-

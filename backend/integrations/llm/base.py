@@ -2,6 +2,7 @@
 
 One provider is active per deployment, set in the configuration.
 """
+
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -18,8 +19,15 @@ JSON_MODES = ("schema", "object")
 class LLMError(Exception):
     """A failed model call. Never holds the provider's message, which may repeat the data sent."""
 
-    CATEGORIES = ("not_configured", "invalid_configuration", "timeout", "rate_limited",
-                  "unavailable", "invalid_output", "refused")
+    CATEGORIES = (
+        "not_configured",
+        "invalid_configuration",
+        "timeout",
+        "rate_limited",
+        "unavailable",
+        "invalid_output",
+        "refused",
+    )
 
     def __init__(self, category: str, detail: list[str] | None = None):
         if category not in self.CATEGORIES:
@@ -65,8 +73,9 @@ class LLMProvider(Protocol):
     def sampling(self, temperature: float) -> dict[str, float]:
         """The sampling parameters this model accepts; recorded with each result."""
 
-    def generate_structured(self, *, instructions: list[str], user: str, schema: type[BaseModel],
-                            temperature: float, retries: int) -> StructuredResult:
+    def generate_structured(
+        self, *, instructions: list[str], user: str, schema: type[BaseModel], temperature: float, retries: int
+    ) -> StructuredResult:
         """Ask for one response that follows `schema`; raise LLMError on any failure."""
 
 
@@ -140,7 +149,20 @@ def settings(model: str | None = None) -> LLMSettings:
         max_tokens = int(_env("AI_MAX_OUTPUT_TOKENS", "OPENAI_ANALYSIS_MAX_OUTPUT_TOKENS", default="2048"))
     except ValueError:
         raise LLMError("invalid_configuration") from None
-    if not math.isfinite(timeout) or not 5 <= timeout <= 120 or not 256 <= max_tokens <= 4096 or json_mode not in JSON_MODES:
+    if (
+        not math.isfinite(timeout)
+        or not 5 <= timeout <= 120
+        or not 256 <= max_tokens <= 4096
+        or json_mode not in JSON_MODES
+    ):
         raise LLMError("invalid_configuration")
-    return LLMSettings(provider=provider, model=chosen, api_key=key, base_url=base_url, timeout=timeout,
-                       max_output_tokens=max_tokens, json_mode=json_mode, reasoning_effort=reasoning_effort)
+    return LLMSettings(
+        provider=provider,
+        model=chosen,
+        api_key=key,
+        base_url=base_url,
+        timeout=timeout,
+        max_output_tokens=max_tokens,
+        json_mode=json_mode,
+        reasoning_effort=reasoning_effort,
+    )

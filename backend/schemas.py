@@ -335,6 +335,7 @@ class PeopleGroupUpdate(BaseModel):
 class PeopleGroupMemberCreate(BaseModel):
     employee_id: int
 
+
 class CampaignCreate(BaseModel):
     name: str
     description: str | None = None
@@ -379,9 +380,7 @@ class CampaignResponse(BaseModel):
     lifecycle_error: str | None = None
     lifecycle_retry_at: datetime | None = None
 
-    model_config = {
-        "from_attributes": True
-    }
+    model_config = {"from_attributes": True}
 
 
 class CampaignOperationalMetrics(BaseModel):
@@ -767,9 +766,7 @@ class CompanyGroupResponse(BaseModel):
     name: str
     description: str | None
 
-    model_config = {
-        "from_attributes": True
-    }
+    model_config = {"from_attributes": True}
 
 
 class CampaignGroupsResponse(BaseModel):
@@ -889,6 +886,7 @@ class CampaignEvaluationMatrixUpdateResponse(CampaignEvaluationMatrixResponse):
     removed_count: int = 0
     kept_completed_count: int = 0
 
+
 class FormImportResponse(BaseModel):
     errors: list[str]
     form: dict[str, Any] | None = None
@@ -916,9 +914,7 @@ class FormResponse(BaseModel):
     # True when any campaign refers to the form; deleting it then archives it instead.
     used_in_campaigns: bool = False
 
-    model_config = {
-        "from_attributes": True
-    }
+    model_config = {"from_attributes": True}
 
 
 class FormDeleteResponse(BaseModel):
@@ -932,9 +928,7 @@ class FormTemplateResponse(BaseModel):
     description: str | None
     questions: list[dict[str, Any]]
 
-    model_config = {
-        "from_attributes": True
-    }
+    model_config = {"from_attributes": True}
 
 
 class FormAIGenerateRequest(BaseModel):

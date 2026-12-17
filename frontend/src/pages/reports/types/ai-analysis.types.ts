@@ -56,7 +56,11 @@ export type AnalysisEvidence = {
     max_label: string | null;
     original_distribution?: Array<{ original_value: number; count: number }>;
   }>;
-  section_statistics: Array<{ section_name: string; average_normalized: number | null; contributor_count: number | null }>;
+  section_statistics: Array<{
+    section_name: string;
+    average_normalized: number | null;
+    contributor_count: number | null;
+  }>;
   completion_statistics?: Array<{ label: string; value: string | number | null; count?: number | null }>;
 };
 

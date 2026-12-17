@@ -44,15 +44,23 @@ def _row(db: Session) -> models.WorkspaceSettings | None:
 
 
 def _default_row() -> models.WorkspaceSettings:
-    return models.WorkspaceSettings(scope_key=SCOPE, min_individual_peer_reviewers=DEFAULT_MIN_INDIVIDUAL_PEER_REVIEWERS,
-                                    min_aggregate_evaluatees=DEFAULT_MIN_AGGREGATE_EVALUATEES, ai_enabled=True)
+    return models.WorkspaceSettings(
+        scope_key=SCOPE,
+        min_individual_peer_reviewers=DEFAULT_MIN_INDIVIDUAL_PEER_REVIEWERS,
+        min_aggregate_evaluatees=DEFAULT_MIN_AGGREGATE_EVALUATEES,
+        ai_enabled=True,
+    )
 
 
 def get_settings(db: Session) -> schemas.WorkspaceSettingsResponse:
     row = _row(db) or _default_row()  # A missing row means every default applies.
     return schemas.WorkspaceSettingsResponse(
-        min_individual_peer_reviewers=row.min_individual_peer_reviewers, min_aggregate_evaluatees=row.min_aggregate_evaluatees,
-        ai_enabled=row.ai_enabled, ai_model=row.ai_model, updated_at=row.updated_at)
+        min_individual_peer_reviewers=row.min_individual_peer_reviewers,
+        min_aggregate_evaluatees=row.min_aggregate_evaluatees,
+        ai_enabled=row.ai_enabled,
+        ai_model=row.ai_model,
+        updated_at=row.updated_at,
+    )
 
 
 def privacy_thresholds(db: Session) -> tuple[int, int]:
@@ -74,12 +82,21 @@ def require_ai_enabled(db: Session) -> None:
 
 
 def record_audit(db: Session, category: str, actor: models.User, summary: str, details: dict) -> None:
-    db.add(models.SettingsAuditEvent(category=category, actor_user_id=actor.id, summary=summary[:500],
-                                     details=details, occurred_at=datetime.now(timezone.utc)))
+    db.add(
+        models.SettingsAuditEvent(
+            category=category,
+            actor_user_id=actor.id,
+            summary=summary[:500],
+            details=details,
+            occurred_at=datetime.now(timezone.utc),
+        )
+    )
 
 
 def _locked_row(db: Session) -> models.WorkspaceSettings:
-    row = db.query(models.WorkspaceSettings).filter(models.WorkspaceSettings.scope_key == SCOPE).with_for_update().first()
+    row = (
+        db.query(models.WorkspaceSettings).filter(models.WorkspaceSettings.scope_key == SCOPE).with_for_update().first()
+    )
     if row is None:
         row = _default_row()
         db.add(row)
@@ -87,7 +104,9 @@ def _locked_row(db: Session) -> models.WorkspaceSettings:
     return row
 
 
-def update_settings(actor: models.User, update: schemas.WorkspaceSettingsUpdate, db: Session) -> schemas.WorkspaceSettingsResponse:
+def update_settings(
+    actor: models.User, update: schemas.WorkspaceSettingsUpdate, db: Session
+) -> schemas.WorkspaceSettingsResponse:
     changes = update.model_dump(exclude_unset=True)
     if "ai_model" in changes:
         changes["ai_model"] = changes["ai_model"] or None  # An empty model means the environment default.
@@ -98,11 +117,19 @@ def update_settings(actor: models.User, update: schemas.WorkspaceSettingsUpdate,
         setattr(row, name, value)
     row.updated_by_user_id = actor.id
     privacy = {name for name in changed if name.startswith("min_")}
-    for category, label, names in (("privacy", "Privacy thresholds", privacy), ("ai", "AI settings", set(changed) - privacy)):
+    for category, label, names in (
+        ("privacy", "Privacy thresholds", privacy),
+        ("ai", "AI settings", set(changed) - privacy),
+    ):
         if names:
-            record_audit(db, category, actor, f"{label} changed: " + ", ".join(
-                f"{name} {previous[name]!r} → {changed[name]!r}" for name in sorted(names)),
-                {name: {"from": previous[name], "to": changed[name]} for name in names})
+            record_audit(
+                db,
+                category,
+                actor,
+                f"{label} changed: "
+                + ", ".join(f"{name} {previous[name]!r} → {changed[name]!r}" for name in sorted(names)),
+                {name: {"from": previous[name], "to": changed[name]} for name in names},
+            )
     db.commit()
     return get_settings(db)
 
@@ -110,8 +137,9 @@ def update_settings(actor: models.User, update: schemas.WorkspaceSettingsUpdate,
 BUILT_IN_ROLES = frozenset({"Admin", "HR", "Manager", "Employee"})
 
 
-def create_system_role(actor: models.User, create: schemas.SystemRoleCreate,
-                       db: Session) -> schemas.PermissionMatrixResponse:
+def create_system_role(
+    actor: models.User, create: schemas.SystemRoleCreate, db: Session
+) -> schemas.PermissionMatrixResponse:
     name = " ".join(create.name.split())
     if not name:
         raise HTTPException(status_code=400, detail="Role name is required")
@@ -128,10 +156,12 @@ def create_system_role(actor: models.User, create: schemas.SystemRoleCreate,
     db.flush()
     permission_ids = dict(db.query(models.SystemPermission.name, models.SystemPermission.id).all())
     for permission in granted:
-        db.execute(models.system_role_permissions.insert().values(system_role_id=role.id,
-                                                                  permission_id=permission_ids[permission]))
-    record_audit(db, "permissions", actor, f"Role created: {name}",
-                 {"role": name, "permissions": sorted(granted)})
+        db.execute(
+            models.system_role_permissions.insert().values(
+                system_role_id=role.id, permission_id=permission_ids[permission]
+            )
+        )
+    record_audit(db, "permissions", actor, f"Role created: {name}", {"role": name, "permissions": sorted(granted)})
     db.commit()
     return permission_matrix(db)
 
@@ -144,8 +174,9 @@ def delete_system_role(actor: models.User, role_id: int, db: Session) -> schemas
         raise HTTPException(status_code=409, detail="Built-in roles cannot be deleted")
     if db.query(models.User.id).filter(models.User.system_role_id == role_id).first():
         raise HTTPException(status_code=409, detail="Move every user to another role before deleting this one")
-    db.execute(models.system_role_permissions.delete().where(
-        models.system_role_permissions.c.system_role_id == role_id))
+    db.execute(
+        models.system_role_permissions.delete().where(models.system_role_permissions.c.system_role_id == role_id)
+    )
     db.delete(role)
     record_audit(db, "permissions", actor, f"Role deleted: {role.name}", {"role": role.name})
     db.commit()
@@ -165,14 +196,21 @@ def change_user_system_role(actor: models.User, user: models.User, role_id: int,
     target = permissions.role_permissions(db, role.id)
     if not (current | target) <= actor_permissions:
         raise HTTPException(status_code=403, detail="You can only assign roles whose permissions you also hold")
-    if ("permissions.manage" in current and "permissions.manage" not in target
-            and not permissions.other_active_holder(db, "permissions.manage", user.id)):
-            raise HTTPException(status_code=409, detail="At least one active user must keep permission management")
+    if (
+        "permissions.manage" in current
+        and "permissions.manage" not in target
+        and not permissions.other_active_holder(db, "permissions.manage", user.id)
+    ):
+        raise HTTPException(status_code=409, detail="At least one active user must keep permission management")
     previous = db.get(models.SystemRole, user.system_role_id)
     user.system_role_id = role.id
-    record_audit(db, "permissions", actor,
-                 f"System role of {user.email} changed: {previous.name if previous else '—'} → {role.name}",
-                 {"user_id": user.id, "from": previous.name if previous else None, "to": role.name})
+    record_audit(
+        db,
+        "permissions",
+        actor,
+        f"System role of {user.email} changed: {previous.name if previous else '—'} → {role.name}",
+        {"user_id": user.id, "from": previous.name if previous else None, "to": role.name},
+    )
     db.commit()
     return role
 
@@ -180,26 +218,41 @@ def change_user_system_role(actor: models.User, user: models.User, role_id: int,
 def permission_matrix(db: Session) -> schemas.PermissionMatrixResponse:
     roles = db.query(models.SystemRole).order_by(models.SystemRole.id).all()
     permissions = db.query(models.SystemPermission).order_by(models.SystemPermission.name).all()
-    grants = db.query(models.system_role_permissions.c.system_role_id,
-                      models.system_role_permissions.c.permission_id).all()
+    grants = db.query(
+        models.system_role_permissions.c.system_role_id, models.system_role_permissions.c.permission_id
+    ).all()
     names = {permission.id: permission.name for permission in permissions}
-    user_counts = dict(db.query(models.User.system_role_id, func.count(models.User.id))
-                       .filter(models.User.is_active.is_(True)).group_by(models.User.system_role_id).all())
+    user_counts = dict(
+        db.query(models.User.system_role_id, func.count(models.User.id))
+        .filter(models.User.is_active.is_(True))
+        .group_by(models.User.system_role_id)
+        .all()
+    )
     return schemas.PermissionMatrixResponse(
-        roles=[schemas.PermissionMatrixRole(
-            id=role.id, name=role.name, description=role.description, built_in=role.name in BUILT_IN_ROLES,
-            active_users=user_counts.get(role.id, 0),
-            permissions=sorted(names[permission_id] for role_id, permission_id in grants if role_id == role.id),
-        ) for role in roles],
-        permissions=[schemas.PermissionMatrixPermission(
-            name=permission.name,
-            description=PERMISSION_DESCRIPTIONS.get(permission.name, permission.name),
-        ) for permission in permissions],
+        roles=[
+            schemas.PermissionMatrixRole(
+                id=role.id,
+                name=role.name,
+                description=role.description,
+                built_in=role.name in BUILT_IN_ROLES,
+                active_users=user_counts.get(role.id, 0),
+                permissions=sorted(names[permission_id] for role_id, permission_id in grants if role_id == role.id),
+            )
+            for role in roles
+        ],
+        permissions=[
+            schemas.PermissionMatrixPermission(
+                name=permission.name,
+                description=PERMISSION_DESCRIPTIONS.get(permission.name, permission.name),
+            )
+            for permission in permissions
+        ],
     )
 
 
-def update_permission_matrix(actor: models.User, update: schemas.PermissionMatrixUpdate,
-                             db: Session) -> schemas.PermissionMatrixResponse:
+def update_permission_matrix(
+    actor: models.User, update: schemas.PermissionMatrixUpdate, db: Session
+) -> schemas.PermissionMatrixResponse:
     roles = {role.id: role for role in db.query(models.SystemRole).all()}
     permissions = {permission.name: permission.id for permission in db.query(models.SystemPermission).all()}
     requested: dict[int, set[str]] = {}
@@ -215,8 +268,9 @@ def update_permission_matrix(actor: models.User, update: schemas.PermissionMatri
 
     current: dict[int, set[str]] = {role_id: set() for role_id in roles}
     by_id = {permission_id: name for name, permission_id in permissions.items()}
-    for role_id, permission_id in db.query(models.system_role_permissions.c.system_role_id,
-                                           models.system_role_permissions.c.permission_id).all():
+    for role_id, permission_id in db.query(
+        models.system_role_permissions.c.system_role_id, models.system_role_permissions.c.permission_id
+    ).all():
         current[role_id].add(by_id[permission_id])
     final = {role_id: requested.get(role_id, granted) for role_id, granted in current.items()}
 
@@ -230,25 +284,32 @@ def update_permission_matrix(actor: models.User, update: schemas.PermissionMatri
     for role_id, granted in final.items():
         added, removed = granted - current[role_id], current[role_id] - granted
         for name in added:
-            db.execute(models.system_role_permissions.insert().values(system_role_id=role_id, permission_id=permissions[name]))
+            db.execute(
+                models.system_role_permissions.insert().values(system_role_id=role_id, permission_id=permissions[name])
+            )
         if removed:
-            db.execute(models.system_role_permissions.delete().where(
-                models.system_role_permissions.c.system_role_id == role_id,
-                models.system_role_permissions.c.permission_id.in_([permissions[name] for name in removed]),
-            ))
+            db.execute(
+                models.system_role_permissions.delete().where(
+                    models.system_role_permissions.c.system_role_id == role_id,
+                    models.system_role_permissions.c.permission_id.in_([permissions[name] for name in removed]),
+                )
+            )
         if added or removed:
             changes.append({"role": roles[role_id].name, "added": sorted(added), "removed": sorted(removed)})
     if changes:
         summary = "; ".join(
-            f"{change['role']}: " + ", ".join([f"+{name}" for name in change["added"]] + [f"-{name}" for name in change["removed"]])
-            for change in changes)
+            f"{change['role']}: "
+            + ", ".join([f"+{name}" for name in change["added"]] + [f"-{name}" for name in change["removed"]])
+            for change in changes
+        )
         record_audit(db, "permissions", actor, f"Permissions changed — {summary}", {"changes": changes})
     db.commit()
     return permission_matrix(db)
 
 
-def audit_log(db: Session, *, category: str | None, campaign_id: int | None,
-              limit: int, offset: int) -> schemas.AuditLogResponse:
+def audit_log(
+    db: Session, *, category: str | None, campaign_id: int | None, limit: int, offset: int
+) -> schemas.AuditLogResponse:
     window = offset + limit + 1
     campaign_names = {}
     entries: list[schemas.AuditLogEntry] = []
@@ -269,49 +330,85 @@ def audit_log(db: Session, *, category: str | None, campaign_id: int | None,
         if campaign_id is not None:
             query = query.filter(models.CampaignLifecycleHistory.campaign_id == campaign_id)
         for row in query.order_by(models.CampaignLifecycleHistory.transitioned_at.desc()).limit(window):
-            entries.append(schemas.AuditLogEntry(
-                id=f"lifecycle-{row.id}", category="lifecycle", occurred_at=row.transitioned_at,
-                actor_user_id=row.actor_user_id, is_automatic=row.is_automatic, campaign_id=row.campaign_id,
-                summary=f"Status changed from {row.previous_status} to {row.new_status}"))
+            entries.append(
+                schemas.AuditLogEntry(
+                    id=f"lifecycle-{row.id}",
+                    category="lifecycle",
+                    occurred_at=row.transitioned_at,
+                    actor_user_id=row.actor_user_id,
+                    is_automatic=row.is_automatic,
+                    campaign_id=row.campaign_id,
+                    summary=f"Status changed from {row.previous_status} to {row.new_status}",
+                )
+            )
     if wanted("archive"):
         query = db.query(models.CampaignArchiveEvent)
         if campaign_id is not None:
             query = query.filter(models.CampaignArchiveEvent.campaign_id == campaign_id)
         for row in query.order_by(models.CampaignArchiveEvent.occurred_at.desc()).limit(window):
-            entries.append(schemas.AuditLogEntry(
-                id=f"archive-{row.id}", category="archive", occurred_at=row.occurred_at,
-                actor_user_id=row.actor_user_id, is_automatic=False, campaign_id=row.campaign_id,
-                summary=f"Campaign {row.action}d"))
+            entries.append(
+                schemas.AuditLogEntry(
+                    id=f"archive-{row.id}",
+                    category="archive",
+                    occurred_at=row.occurred_at,
+                    actor_user_id=row.actor_user_id,
+                    is_automatic=False,
+                    campaign_id=row.campaign_id,
+                    summary=f"Campaign {row.action}d",
+                )
+            )
     if wanted("operation"):
         query = db.query(models.CampaignOperationAudit)
         if campaign_id is not None:
             query = query.filter(models.CampaignOperationAudit.campaign_id == campaign_id)
-        labels = {"snapshot_issuance": "Questionnaires issued", "transition_failure": "Status change failed",
-                  "delete": "Campaign deleted", "deadline_extension": "Deadline extended"}
+        labels = {
+            "snapshot_issuance": "Questionnaires issued",
+            "transition_failure": "Status change failed",
+            "delete": "Campaign deleted",
+            "deadline_extension": "Deadline extended",
+        }
         for row in query.order_by(models.CampaignOperationAudit.occurred_at.desc()).limit(window):
             summary = labels.get(row.category, row.category)
             if row.category == "snapshot_issuance":
                 summary += f" ({row.issued_count})"
-            entries.append(schemas.AuditLogEntry(
-                id=f"operation-{row.id}", category="operation", occurred_at=row.occurred_at,
-                actor_user_id=row.actor_user_id, is_automatic=row.is_automatic, campaign_id=row.campaign_id,
-                summary=summary))
+            entries.append(
+                schemas.AuditLogEntry(
+                    id=f"operation-{row.id}",
+                    category="operation",
+                    occurred_at=row.occurred_at,
+                    actor_user_id=row.actor_user_id,
+                    is_automatic=row.is_automatic,
+                    campaign_id=row.campaign_id,
+                    summary=summary,
+                )
+            )
     if campaign_id is None:
         query = db.query(models.SettingsAuditEvent)
         if category is not None:
             query = query.filter(models.SettingsAuditEvent.category == category)
         for row in query.order_by(models.SettingsAuditEvent.occurred_at.desc()).limit(window):
-            entries.append(schemas.AuditLogEntry(
-                id=f"settings-{row.id}", category=row.category, occurred_at=row.occurred_at,
-                actor_user_id=row.actor_user_id, is_automatic=False, campaign_id=None, summary=row.summary))
+            entries.append(
+                schemas.AuditLogEntry(
+                    id=f"settings-{row.id}",
+                    category=row.category,
+                    occurred_at=row.occurred_at,
+                    actor_user_id=row.actor_user_id,
+                    is_automatic=False,
+                    campaign_id=None,
+                    summary=row.summary,
+                )
+            )
 
     entries.sort(key=lambda entry: (entry.occurred_at, entry.id), reverse=True)
-    page = entries[offset:offset + limit]
+    page = entries[offset : offset + limit]
     actor_ids = {entry.actor_user_id for entry in page if entry.actor_user_id is not None}
     actors = {}
     if actor_ids:
-        for user, employee in db.query(models.User, models.Employee).outerjoin(
-                models.Employee, models.Employee.user_id == models.User.id).filter(models.User.id.in_(actor_ids)):
+        for user, employee in (
+            db.query(models.User, models.Employee)
+            .outerjoin(models.Employee, models.Employee.user_id == models.User.id)
+            .filter(models.User.id.in_(actor_ids))
+        ):
             actors[user.id] = employee.full_name if employee else user.username
     for entry in page:
         entry.campaign_name = campaign_label(entry.campaign_id)
@@ -328,7 +425,9 @@ def ai_workspace_status(db: Session) -> schemas.AIWorkspaceStatus:
     )
 
 
-def put_workspace_reminder_defaults(*, update: schemas.WorkspaceReminderDefaultsUpdate, db: Session, actor: models.User):
+def put_workspace_reminder_defaults(
+    *, update: schemas.WorkspaceReminderDefaultsUpdate, db: Session, actor: models.User
+):
     row = _locked_row(db)
     days = sorted(set(update.default_reminder_days), reverse=True)
     previous = (row.default_reminder_days, row.default_launch_email)
@@ -336,10 +435,15 @@ def put_workspace_reminder_defaults(*, update: schemas.WorkspaceReminderDefaults
     row.updated_by_user_id = actor.id
     if previous != (days, update.default_launch_email):
         record_audit(
-            db, "notifications", actor,
+            db,
+            "notifications",
+            actor,
             "Default reminders changed: " + (", ".join(f"{day} days before the end" for day in days) or "none"),
-            {"default_reminder_days": days, "default_launch_email": update.default_launch_email})
+            {"default_reminder_days": days, "default_launch_email": update.default_launch_email},
+        )
     db.commit()
-    return {"default_reminder_days": days, "default_launch_email": update.default_launch_email,
-            "email_configured": email_service.configured()}
-
+    return {
+        "default_reminder_days": days,
+        "default_launch_email": update.default_launch_email,
+        "email_configured": email_service.configured(),
+    }

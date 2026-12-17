@@ -30,7 +30,8 @@ def render(template: str, values: dict[str, object]) -> tuple[str, str, str]:
     if not subject_line.startswith("Subject: "):
         raise ValueError(f"{template}.txt must start with a 'Subject: ' line")
     html_body = _template(f"{template}.html").substitute(
-        {key: html.escape(value, quote=True) for key, value in text_values.items()})
+        {key: html.escape(value, quote=True) for key, value in text_values.items()}
+    )
     return subject_line.removeprefix("Subject: ").strip(), body.lstrip("\n"), html_body
 
 

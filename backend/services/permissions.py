@@ -6,9 +6,12 @@ _grants = models.system_role_permissions.c
 
 
 def role_permissions(db: Session, role_id: int | None) -> set[str]:
-    return {name for (name,) in db.query(models.SystemPermission.name)
-            .join(models.system_role_permissions, _grants.permission_id == models.SystemPermission.id)
-            .filter(_grants.system_role_id == role_id)}
+    return {
+        name
+        for (name,) in db.query(models.SystemPermission.name)
+        .join(models.system_role_permissions, _grants.permission_id == models.SystemPermission.id)
+        .filter(_grants.system_role_id == role_id)
+    }
 
 
 def permission_names(user: models.User, db: Session) -> set[str]:
@@ -20,7 +23,11 @@ def has_permission(user: models.User, db: Session, *names: str) -> bool:
 
 
 def other_active_holder(db: Session, name: str, user_id: int) -> bool:
-    return db.query(models.User.id).join(models.system_role_permissions, _grants.system_role_id == models.User.system_role_id) \
-        .join(models.SystemPermission, models.SystemPermission.id == _grants.permission_id) \
-        .filter(models.SystemPermission.name == name, models.User.is_active.is_(True), models.User.id != user_id) \
-        .first() is not None
+    return (
+        db.query(models.User.id)
+        .join(models.system_role_permissions, _grants.system_role_id == models.User.system_role_id)
+        .join(models.SystemPermission, models.SystemPermission.id == _grants.permission_id)
+        .filter(models.SystemPermission.name == name, models.User.is_active.is_(True), models.User.id != user_id)
+        .first()
+        is not None
+    )

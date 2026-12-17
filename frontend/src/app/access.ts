@@ -13,7 +13,12 @@ export const ACCESS = {
   completion: { permissions: ['campaigns.read'], feature: 'Completion status', activePage: 'campaigns' },
   forms: { permissions: ['forms.read', 'sections.read'], feature: 'Forms', activePage: 'forms' },
   // Group leaders (reports.read_team) reach Reports too, but only the employee and group views of their teams.
-  reports: { permissions: ['reports.read', 'reports.read_team'], feature: 'Reports', activePage: 'reports', anyOf: true },
+  reports: {
+    permissions: ['reports.read', 'reports.read_team'],
+    feature: 'Reports',
+    activePage: 'reports',
+    anyOf: true,
+  },
   campaignReports: { permissions: ['reports.read'], feature: 'Campaign reports', activePage: 'reports' },
   settings: { permissions: ['settings.read'], feature: 'Settings', activePage: 'settings' },
 } satisfies Record<string, AccessRule>;

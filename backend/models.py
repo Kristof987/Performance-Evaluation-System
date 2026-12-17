@@ -31,6 +31,7 @@ class CampaignStatus(str, Enum):
     REVIEW = "review"
     CLOSED = "closed"
 
+
 class CampaignEvaluationRule(Base):
     __tablename__ = "campaign_evaluation_rules"
 
@@ -83,17 +84,16 @@ class CampaignEvaluationRule(Base):
         ),
     )
 
+
 employee_company_groups = Table(
     "employee_company_groups",
     Base.metadata,
-
     Column(
         "employee_id",
         Integer,
         ForeignKey("employees.id", ondelete="CASCADE"),
         primary_key=True,
     ),
-
     Column(
         "company_group_id",
         Integer,
@@ -105,14 +105,12 @@ employee_company_groups = Table(
 campaign_company_groups = Table(
     "campaign_company_groups",
     Base.metadata,
-
     Column(
         "campaign_id",
         Integer,
         ForeignKey("campaigns.id", ondelete="CASCADE"),
         primary_key=True,
     ),
-
     Column(
         "company_group_id",
         Integer,
@@ -128,10 +126,13 @@ company_group_leaders = Table(
     Column("employee_id", Integer, ForeignKey("employees.id", ondelete="CASCADE"), primary_key=True),
 )
 
+
 class FilledForm(Base):
     __tablename__ = "filled_forms"
     # An evaluator evaluates an employee at most once per campaign (a self-evaluation is the pair with itself).
-    __table_args__ = (UniqueConstraint("campaign_id", "evaluator_id", "evaluatee_id", name="uq_filled_forms_campaign_pair"),)
+    __table_args__ = (
+        UniqueConstraint("campaign_id", "evaluator_id", "evaluatee_id", name="uq_filled_forms_campaign_pair"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
 
@@ -261,7 +262,10 @@ class SettingsAuditEvent(Base):
     details = Column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
 
     __table_args__ = (
-        CheckConstraint("category IN ('privacy', 'ai', 'permissions', 'accounts', 'notifications')", name="ck_settings_audit_category"),
+        CheckConstraint(
+            "category IN ('privacy', 'ai', 'permissions', 'accounts', 'notifications')",
+            name="ck_settings_audit_category",
+        ),
     )
 
 
@@ -269,7 +273,9 @@ class EmployeeAIAnalysis(Base):
     __tablename__ = "employee_ai_analyses"
 
     id = Column(Integer, primary_key=True)
-    generation_job_id = Column(Integer, ForeignKey("ai_analysis_generation_jobs.id", name="fk_employee_ai_generation_job"), nullable=True)
+    generation_job_id = Column(
+        Integer, ForeignKey("ai_analysis_generation_jobs.id", name="fk_employee_ai_generation_job"), nullable=True
+    )
     campaign_id = Column(Integer, ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False)
     evaluatee_employee_id = Column(Integer, ForeignKey("employees.id"), nullable=False)
     version = Column(Integer, nullable=False)
@@ -294,14 +300,21 @@ class EmployeeAIAnalysis(Base):
     __table_args__ = (
         UniqueConstraint("generation_job_id", name="uq_employee_ai_generation_job"),
         UniqueConstraint("campaign_id", "evaluatee_employee_id", "version", name="uq_employee_ai_analysis_version"),
-        Index("uq_employee_ai_current_approved", "campaign_id", "evaluatee_employee_id", unique=True,
-              postgresql_where=text("is_current_approved")),
+        Index(
+            "uq_employee_ai_current_approved",
+            "campaign_id",
+            "evaluatee_employee_id",
+            unique=True,
+            postgresql_where=text("is_current_approved"),
+        ),
         CheckConstraint("version > 0 AND schema_version = 1", name="ck_employee_ai_version_schema"),
         CheckConstraint("status IN ('draft', 'approved')", name="ck_employee_ai_status"),
         CheckConstraint("NOT is_current_approved OR status = 'approved'", name="ck_employee_ai_current_status"),
-        CheckConstraint("(status = 'draft' AND approved_at IS NULL AND approved_by_user_id IS NULL) OR "
-                        "(status = 'approved' AND approved_at IS NOT NULL AND approved_by_user_id IS NOT NULL)",
-                        name="ck_employee_ai_approval_fields"),
+        CheckConstraint(
+            "(status = 'draft' AND approved_at IS NULL AND approved_by_user_id IS NULL) OR "
+            "(status = 'approved' AND approved_at IS NOT NULL AND approved_by_user_id IS NOT NULL)",
+            name="ck_employee_ai_approval_fields",
+        ),
     )
 
 
@@ -309,7 +322,9 @@ class AggregateAIAnalysis(Base):
     __tablename__ = "aggregate_ai_analyses"
 
     id = Column(Integer, primary_key=True)
-    generation_job_id = Column(Integer, ForeignKey("ai_analysis_generation_jobs.id", name="fk_aggregate_ai_generation_job"), nullable=True)
+    generation_job_id = Column(
+        Integer, ForeignKey("ai_analysis_generation_jobs.id", name="fk_aggregate_ai_generation_job"), nullable=True
+    )
     campaign_id = Column(Integer, ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False)
     scope_type = Column(String(16), nullable=False)
     scope_id = Column(Integer, nullable=True)
@@ -336,21 +351,40 @@ class AggregateAIAnalysis(Base):
         UniqueConstraint("generation_job_id", name="uq_aggregate_ai_generation_job"),
         UniqueConstraint("campaign_id", "scope_type", "scope_id", "version", name="uq_aggregate_ai_version"),
         Index("ix_aggregate_ai_subject", "campaign_id", "scope_type", "scope_id"),
-        Index("uq_aggregate_ai_current_approved", "campaign_id", "scope_type", "scope_id", unique=True,
-              postgresql_where=text("is_current_approved")),
-        Index("uq_aggregate_ai_campaign_version", "campaign_id", "version", unique=True,
-              postgresql_where=text("scope_type = 'campaign'")),
-        Index("uq_aggregate_ai_campaign_approved", "campaign_id", unique=True,
-              postgresql_where=text("scope_type = 'campaign' AND is_current_approved")),
-        CheckConstraint("(scope_type = 'campaign' AND scope_id IS NULL) OR "
-                        "(scope_type IN ('group', 'role') AND scope_id IS NOT NULL AND scope_id > 0)",
-                        name="ck_aggregate_ai_scope"),
+        Index(
+            "uq_aggregate_ai_current_approved",
+            "campaign_id",
+            "scope_type",
+            "scope_id",
+            unique=True,
+            postgresql_where=text("is_current_approved"),
+        ),
+        Index(
+            "uq_aggregate_ai_campaign_version",
+            "campaign_id",
+            "version",
+            unique=True,
+            postgresql_where=text("scope_type = 'campaign'"),
+        ),
+        Index(
+            "uq_aggregate_ai_campaign_approved",
+            "campaign_id",
+            unique=True,
+            postgresql_where=text("scope_type = 'campaign' AND is_current_approved"),
+        ),
+        CheckConstraint(
+            "(scope_type = 'campaign' AND scope_id IS NULL) OR "
+            "(scope_type IN ('group', 'role') AND scope_id IS NOT NULL AND scope_id > 0)",
+            name="ck_aggregate_ai_scope",
+        ),
         CheckConstraint("version > 0 AND schema_version = 1", name="ck_aggregate_ai_version_schema"),
         CheckConstraint("status IN ('draft', 'approved')", name="ck_aggregate_ai_status"),
         CheckConstraint("NOT is_current_approved OR status = 'approved'", name="ck_aggregate_ai_current_status"),
-        CheckConstraint("(status = 'draft' AND approved_at IS NULL AND approved_by_user_id IS NULL) OR "
-                        "(status = 'approved' AND approved_at IS NOT NULL AND approved_by_user_id IS NOT NULL)",
-                        name="ck_aggregate_ai_approval_fields"),
+        CheckConstraint(
+            "(status = 'draft' AND approved_at IS NULL AND approved_by_user_id IS NULL) OR "
+            "(status = 'approved' AND approved_at IS NOT NULL AND approved_by_user_id IS NOT NULL)",
+            name="ck_aggregate_ai_approval_fields",
+        ),
     )
 
 
@@ -379,18 +413,33 @@ class AIAnalysisGenerationJob(Base):
     error_code = Column(String(64), nullable=True)
 
     __table_args__ = (
-        CheckConstraint("(scope_type = 'campaign' AND scope_id IS NULL) OR "
-                        "(scope_type IN ('employee', 'group', 'role') AND scope_id IS NOT NULL AND scope_id > 0)",
-                        name="ck_ai_generation_scope"),
+        CheckConstraint(
+            "(scope_type = 'campaign' AND scope_id IS NULL) OR "
+            "(scope_type IN ('employee', 'group', 'role') AND scope_id IS NOT NULL AND scope_id > 0)",
+            name="ck_ai_generation_scope",
+        ),
         CheckConstraint("status IN ('queued', 'running', 'succeeded', 'failed')", name="ck_ai_generation_status"),
-        CheckConstraint("(status IN ('queued', 'running') AND finished_at IS NULL) OR "
-                        "(status IN ('succeeded', 'failed') AND finished_at IS NOT NULL)", name="ck_ai_generation_finished"),
+        CheckConstraint(
+            "(status IN ('queued', 'running') AND finished_at IS NULL) OR "
+            "(status IN ('succeeded', 'failed') AND finished_at IS NOT NULL)",
+            name="ck_ai_generation_finished",
+        ),
         CheckConstraint("status <> 'succeeded' OR analysis_id IS NOT NULL", name="ck_ai_generation_result"),
         Index("ix_ai_generation_subject_latest", "campaign_id", "scope_type", "scope_id", "id"),
-        Index("uq_ai_generation_active_subject", "campaign_id", "scope_type", "scope_id", unique=True,
-              postgresql_where=text("status IN ('queued', 'running') AND scope_id IS NOT NULL")),
-        Index("uq_ai_generation_active_campaign", "campaign_id", unique=True,
-              postgresql_where=text("status IN ('queued', 'running') AND scope_type = 'campaign'")),
+        Index(
+            "uq_ai_generation_active_subject",
+            "campaign_id",
+            "scope_type",
+            "scope_id",
+            unique=True,
+            postgresql_where=text("status IN ('queued', 'running') AND scope_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_ai_generation_active_campaign",
+            "campaign_id",
+            unique=True,
+            postgresql_where=text("status IN ('queued', 'running') AND scope_type = 'campaign'"),
+        ),
     )
 
 
@@ -435,9 +484,8 @@ class Section(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
-    __table_args__ = (
-        UniqueConstraint("scope_key", "normalized_name", name="uq_section_scope_name"),
-    )
+    __table_args__ = (UniqueConstraint("scope_key", "normalized_name", name="uq_section_scope_name"),)
+
 
 system_role_permissions = Table(
     "system_role_permissions",
@@ -546,6 +594,7 @@ class Employee(Base):
 
     user = relationship("User", back_populates="employee")
 
+
 class Campaign(Base):
     __tablename__ = "campaigns"
 
@@ -557,7 +606,9 @@ class Campaign(Base):
     start_date = Column(DateTime(timezone=True), nullable=False)
     end_date = Column(DateTime(timezone=True), nullable=True)
 
-    status = Column(String(16), nullable=False, default=CampaignStatus.DRAFT.value, server_default=CampaignStatus.DRAFT.value)
+    status = Column(
+        String(16), nullable=False, default=CampaignStatus.DRAFT.value, server_default=CampaignStatus.DRAFT.value
+    )
     paused_from_status = Column(String(16), nullable=True)
     is_archived = Column(Boolean, nullable=False, default=False, server_default="false")
     archived_at = Column(DateTime(timezone=True), nullable=True)
@@ -574,8 +625,13 @@ class Campaign(Base):
     last_transition_at = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
-        CheckConstraint("status IN ('draft', 'scheduled', 'active', 'paused', 'review', 'closed')", name="ck_campaign_status"),
-        CheckConstraint("(status = 'paused' AND paused_from_status IN ('active', 'review')) OR (status <> 'paused' AND paused_from_status IS NULL)", name="ck_campaign_paused_from_status"),
+        CheckConstraint(
+            "status IN ('draft', 'scheduled', 'active', 'paused', 'review', 'closed')", name="ck_campaign_status"
+        ),
+        CheckConstraint(
+            "(status = 'paused' AND paused_from_status IN ('active', 'review')) OR (status <> 'paused' AND paused_from_status IS NULL)",
+            name="ck_campaign_paused_from_status",
+        ),
     )
 
     is_active = Column(Boolean, default=True, nullable=False)
@@ -601,8 +657,14 @@ class CampaignLifecycleHistory(Base):
     is_automatic = Column(Boolean, nullable=False)
 
     __table_args__ = (
-        CheckConstraint("previous_status IN ('draft', 'scheduled', 'active', 'paused', 'review', 'closed')", name="ck_campaign_history_previous_status"),
-        CheckConstraint("new_status IN ('draft', 'scheduled', 'active', 'paused', 'review', 'closed')", name="ck_campaign_history_new_status"),
+        CheckConstraint(
+            "previous_status IN ('draft', 'scheduled', 'active', 'paused', 'review', 'closed')",
+            name="ck_campaign_history_previous_status",
+        ),
+        CheckConstraint(
+            "new_status IN ('draft', 'scheduled', 'active', 'paused', 'review', 'closed')",
+            name="ck_campaign_history_new_status",
+        ),
         CheckConstraint("is_automatic OR actor_user_id IS NOT NULL", name="ck_campaign_history_manual_actor"),
     )
 
@@ -671,10 +733,13 @@ class CampaignOperationAudit(Base):
     issued_count = Column(Integer, nullable=False, default=0, server_default="0")
 
     __table_args__ = (
-        CheckConstraint("category IN ('snapshot_issuance', 'transition_failure', 'delete', 'deadline_extension')",
-                        name="ck_campaign_operation_category"),
+        CheckConstraint(
+            "category IN ('snapshot_issuance', 'transition_failure', 'delete', 'deadline_extension')",
+            name="ck_campaign_operation_category",
+        ),
         CheckConstraint("issued_count >= 0", name="ck_campaign_operation_issued_count"),
     )
+
 
 class CompanyGroup(Base):
     __tablename__ = "company_groups"

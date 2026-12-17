@@ -24,15 +24,24 @@ const formatters = new Map<string, Intl.DateTimeFormat>();
 function formatter(locale: string, options: Intl.DateTimeFormatOptions) {
   const key = locale + JSON.stringify(options);
   let item = formatters.get(key);
-  if (!item) { item = new Intl.DateTimeFormat(locale, options); formatters.set(key, item); }
+  if (!item) {
+    item = new Intl.DateTimeFormat(locale, options);
+    formatters.set(key, item);
+  }
   return item;
 }
 
-const localeOf = (settings: DateSettings) => settings.language === 'hu' ? 'hu-HU' : 'en-GB';
+const localeOf = (settings: DateSettings) => (settings.language === 'hu' ? 'hu-HU' : 'en-GB');
 
 function parts(date: Date, timeZone: string) {
   const values = formatter('en-GB', {
-    timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
   }).formatToParts(date);
   const part = (type: Intl.DateTimeFormatPartTypes) => values.find((item) => item.type === type)?.value ?? '';
   return { year: part('year'), month: part('month'), day: part('day'), hour: part('hour'), minute: part('minute') };
@@ -50,8 +59,12 @@ function businessToday(settings: DateSettings = defaultDateSettings): string {
   return calendarDay(new Date(), settings) ?? new Date().toISOString().slice(0, 10);
 }
 
-function formatDay(value: string | null | undefined, settings: DateSettings = defaultDateSettings,
-  { year = true, weekday = false, month = 'short' }: DayOptions = {}, empty = '—'): string {
+function formatDay(
+  value: string | null | undefined,
+  settings: DateSettings = defaultDateSettings,
+  { year = true, weekday = false, month = 'short' }: DayOptions = {},
+  empty = '—',
+): string {
   if (!value) return empty;
   const day = calendarDay(value, settings);
   if (!day) return empty;
@@ -59,11 +72,19 @@ function formatDay(value: string | null | undefined, settings: DateSettings = de
   const [y, m, d] = day.split('-').map(Number);
   // Noon UTC formatted in UTC: the shown day can't move whatever the browser's time zone is.
   return formatter(localeOf(settings), {
-    timeZone: 'UTC', day: 'numeric', month, ...(year ? { year: 'numeric' } : {}), ...(weekday ? { weekday: 'long' } : {}),
+    timeZone: 'UTC',
+    day: 'numeric',
+    month,
+    ...(year ? { year: 'numeric' } : {}),
+    ...(weekday ? { weekday: 'long' } : {}),
   }).format(new Date(Date.UTC(y, m - 1, d, 12)));
 }
 
-export function formatDateTime(value: string | null | undefined, settings: DateSettings = defaultDateSettings, empty = '—'): string {
+export function formatDateTime(
+  value: string | null | undefined,
+  settings: DateSettings = defaultDateSettings,
+  empty = '—',
+): string {
   if (!value) return empty;
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return empty;
@@ -72,27 +93,42 @@ export function formatDateTime(value: string | null | undefined, settings: DateS
     return `${year}-${month}-${day} ${hour}:${minute}`;
   }
   return formatter(localeOf(settings), {
-    timeZone: settings.timeZone, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    timeZone: settings.timeZone,
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
   }).format(date);
 }
 
 function useDateSettings(): DateSettings {
   const { state } = useAppAuth();
   const { preferences } = usePreferences();
-  const timeZone = state.status === 'authenticated' ? state.user.timezone ?? DEFAULT_TIME_ZONE : DEFAULT_TIME_ZONE;
-  return useMemo(() => ({
-    timeZone, iso: preferences.date_format === 'iso', language: preferences.language === 'hu' ? 'hu' : 'en',
-  }), [timeZone, preferences.date_format, preferences.language]);
+  const timeZone = state.status === 'authenticated' ? (state.user.timezone ?? DEFAULT_TIME_ZONE) : DEFAULT_TIME_ZONE;
+  return useMemo(
+    () => ({
+      timeZone,
+      iso: preferences.date_format === 'iso',
+      language: preferences.language === 'hu' ? 'hu' : 'en',
+    }),
+    [timeZone, preferences.date_format, preferences.language],
+  );
 }
 
 export function useDates() {
   const settings = useDateSettings();
-  return useMemo(() => ({
-    settings,
-    day: (value: string | null | undefined, options?: DayOptions, empty?: string) => formatDay(value, settings, options, empty),
-    dateTime: (value: string | null | undefined, empty?: string) => formatDateTime(value, settings, empty),
-    today: () => businessToday(settings),
-  }), [settings]);
+  return useMemo(
+    () => ({
+      settings,
+      day: (value: string | null | undefined, options?: DayOptions, empty?: string) =>
+        formatDay(value, settings, options, empty),
+      dateTime: (value: string | null | undefined, empty?: string) => formatDateTime(value, settings, empty),
+      today: () => businessToday(settings),
+    }),
+    [settings],
+  );
 }
 
 export function zoneLabel(settings: DateSettings): string {
@@ -104,5 +140,8 @@ export function monthLabel(day: string, settings: DateSettings = defaultDateSett
   if (!value) return '';
   if (settings.iso) return value.slice(5, 7);
   const [y, m, d] = value.split('-').map(Number);
-  return formatter(localeOf(settings), { timeZone: 'UTC', month: 'short' }).format(new Date(Date.UTC(y, m - 1, d, 12))).replace('.', '').toUpperCase();
+  return formatter(localeOf(settings), { timeZone: 'UTC', month: 'short' })
+    .format(new Date(Date.UTC(y, m - 1, d, 12)))
+    .replace('.', '')
+    .toUpperCase();
 }

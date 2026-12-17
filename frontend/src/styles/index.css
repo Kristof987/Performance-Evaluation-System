@@ -50,7 +50,7 @@
 
   /* Typography */
   --font-sans: Inter, system-ui, sans-serif;
-  --font-display: "Instrument Serif", serif;
+  --font-display: 'Instrument Serif', serif;
 
   /* Radius */
   --radius-sm: 8px;
@@ -71,7 +71,7 @@
 
   /* Shadows */
   --shadow-sm: 0 8px 24px rgba(23, 26, 43, 0.05);
-  --shadow-md: 0 18px 42px rgba(23, 26, 43, 0.10);
+  --shadow-md: 0 18px 42px rgba(23, 26, 43, 0.1);
   --shadow-lg: 0 28px 80px rgba(23, 26, 43, 0.18);
 
   font-family: var(--font-sans);
@@ -81,9 +81,11 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme='light'] {
+  color-scheme: light;
+}
 
-:root[data-theme="dark"] {
+:root[data-theme='dark'] {
   color-scheme: dark;
   --color-bg: #101522;
   --color-surface: #192132;
@@ -118,9 +120,9 @@
   --chart-series-8: #e66767;
   --chart-grid: #263047;
   --chart-axis: #3d4a63;
-  --shadow-sm: 0 8px 24px rgba(0, 0, 0, .15);
-  --shadow-md: 0 18px 42px rgba(0, 0, 0, .25);
-  --shadow-lg: 0 28px 80px rgba(0, 0, 0, .35);
+  --shadow-sm: 0 8px 24px rgba(0, 0, 0, 0.15);
+  --shadow-md: 0 18px 42px rgba(0, 0, 0, 0.25);
+  --shadow-lg: 0 28px 80px rgba(0, 0, 0, 0.35);
 }
 
 *,

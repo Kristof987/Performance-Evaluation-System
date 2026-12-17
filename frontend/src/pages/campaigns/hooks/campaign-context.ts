@@ -36,7 +36,8 @@ export function ruleKey(groupId: number, evaluatorRoleId: number, evaluateeRoleI
 export function ruleFormMap(rules: CampaignEvaluationRules) {
   const map: Record<string, number | null> = {};
   for (const group of rules.groups) {
-    for (const pair of group.rolePairs) map[ruleKey(group.groupId, pair.evaluatorRoleId, pair.evaluateeRoleId)] = pair.formId;
+    for (const pair of group.rolePairs)
+      map[ruleKey(group.groupId, pair.evaluatorRoleId, pair.evaluateeRoleId)] = pair.formId;
   }
   return map;
 }
@@ -58,7 +59,8 @@ export function matrixAssignmentMap(matrix: CampaignEvaluationMatrix) {
   }
   for (const employeeId of selfIds) {
     for (const group of matrix.groups) {
-      if (group.employees.some((person) => person.id === employeeId)) map[matrixKey(group.groupId, employeeId, employeeId)] = true;
+      if (group.employees.some((person) => person.id === employeeId))
+        map[matrixKey(group.groupId, employeeId, employeeId)] = true;
     }
   }
   return map;

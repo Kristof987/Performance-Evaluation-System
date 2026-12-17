@@ -3,7 +3,11 @@ import { errorMessage } from '../../../app/errors';
 import type { CampaignOperationalMetrics } from '../campaign.types';
 import { campaignFeedbackFromError, type CampaignFeedback } from '../campaign-feedback';
 import {
-  changeCampaignLifecycle, changeCampaignSchedule, fetchCampaign, fetchCampaignOperationalMetrics, type CampaignLifecycleAction,
+  changeCampaignLifecycle,
+  changeCampaignSchedule,
+  fetchCampaign,
+  fetchCampaignOperationalMetrics,
+  type CampaignLifecycleAction,
 } from '../campaign.api';
 import type { CampaignContext } from './campaign-context';
 import type { useCampaignSetup } from './useCampaignSetup';
@@ -11,12 +15,20 @@ import type { useCampaignSetup } from './useCampaignSetup';
 type Setup = ReturnType<typeof useCampaignSetup>;
 
 const LIFECYCLE_DONE: Record<CampaignLifecycleAction, string> = {
-  pause: 'Campaign paused.', resume: 'Campaign resumed.', review: 'Campaign moved to review.', close: 'Campaign closed.',
+  pause: 'Campaign paused.',
+  resume: 'Campaign resumed.',
+  review: 'Campaign moved to review.',
+  close: 'Campaign closed.',
 };
 
 // Scheduling, and moving a running campaign through pause, review and close. Review and close
 // first show the completion numbers and need a confirmation.
-export function useCampaignLifecycle(ctx: CampaignContext, setup: Setup, unsavedEdit: boolean, closeEditor: () => void) {
+export function useCampaignLifecycle(
+  ctx: CampaignContext,
+  setup: Setup,
+  unsavedEdit: boolean,
+  closeEditor: () => void,
+) {
   const { campaign, getAccessToken, routeVersion, onAuthError } = ctx;
   const [isChangingSchedule, setIsChangingSchedule] = useState(false);
   const [confirmationAction, setConfirmationAction] = useState<'review' | 'close' | null>(null);
@@ -33,20 +45,32 @@ export function useCampaignLifecycle(ctx: CampaignContext, setup: Setup, unsaved
   async function handleScheduleAction(action: 'schedule' | 'unschedule') {
     if (!campaign || !ctx.canManage || isChangingSchedule) return;
     if (unsavedEdit) {
-      blockSchedule({ kind: 'validation', title: 'Save your campaign details first',
+      blockSchedule({
+        kind: 'validation',
+        title: 'Save your campaign details first',
         description: 'Finish or discard the open edit before changing the schedule.',
-        issues: [{ message: 'Save or discard the unsaved campaign details.', section: 'dates' }] });
+        issues: [{ message: 'Save or discard the unsaved campaign details.', section: 'dates' }],
+      });
       return;
     }
     if (setup.hasGroupChanges || setup.hasRuleChanges || setup.hasMatrixChanges || setup.hasSelfChanges) {
-      blockSchedule({ kind: 'validation',
+      blockSchedule({
+        kind: 'validation',
         title: action === 'schedule' ? 'Campaign isn’t ready to schedule' : 'Save setup changes first',
         description: 'Save or discard these pending changes before changing the schedule:',
         issues: [
-          ...(setup.hasGroupChanges ? [{ message: 'Campaign groups have unsaved changes.', section: 'groups' as const }] : []),
-          ...(setup.hasRuleChanges ? [{ message: 'Form assignment rules have unsaved changes.', section: 'rules' as const }] : []),
-          ...(setup.hasSelfChanges ? [{ message: 'Self-evaluations have unsaved changes.', section: 'self' as const }] : []),
-          ...(setup.hasMatrixChanges ? [{ message: 'Evaluation assignments have unsaved changes.', section: 'matrix' as const }] : []),
+          ...(setup.hasGroupChanges
+            ? [{ message: 'Campaign groups have unsaved changes.', section: 'groups' as const }]
+            : []),
+          ...(setup.hasRuleChanges
+            ? [{ message: 'Form assignment rules have unsaved changes.', section: 'rules' as const }]
+            : []),
+          ...(setup.hasSelfChanges
+            ? [{ message: 'Self-evaluations have unsaved changes.', section: 'self' as const }]
+            : []),
+          ...(setup.hasMatrixChanges
+            ? [{ message: 'Evaluation assignments have unsaved changes.', section: 'matrix' as const }]
+            : []),
         ],
       });
       return;
@@ -63,9 +87,15 @@ export function useCampaignLifecycle(ctx: CampaignContext, setup: Setup, unsaved
       ctx.notify(action === 'schedule' ? 'Campaign scheduled.' : 'Campaign returned to draft.');
     } catch (error) {
       onAuthError(error);
-      if (routeVersion.current === version) ctx.setConfigurationFeedback(campaignFeedbackFromError(error, action, {
-        groups: setup.campaignGroups, rules: setup.evaluationRules, matrix: setup.evaluationMatrix, selfEvaluations: setup.selfEvaluations,
-      }));
+      if (routeVersion.current === version)
+        ctx.setConfigurationFeedback(
+          campaignFeedbackFromError(error, action, {
+            groups: setup.campaignGroups,
+            rules: setup.evaluationRules,
+            matrix: setup.evaluationMatrix,
+            selfEvaluations: setup.selfEvaluations,
+          }),
+        );
     } finally {
       if (routeVersion.current === version) setIsChangingSchedule(false);
     }
@@ -79,8 +109,14 @@ export function useCampaignLifecycle(ctx: CampaignContext, setup: Setup, unsaved
   }
 
   async function openLifecycleConfirmation(action: 'review' | 'close') {
-    if (!campaign || !ctx.canManage || isChangingLifecycle || isLoadingMetrics
-        || campaign.status !== (action === 'review' ? 'active' : 'review')) return;
+    if (
+      !campaign ||
+      !ctx.canManage ||
+      isChangingLifecycle ||
+      isLoadingMetrics ||
+      campaign.status !== (action === 'review' ? 'active' : 'review')
+    )
+      return;
     setConfirmationAction(action);
     setOperationalMetrics(null);
     setConfirmationError('');
@@ -96,7 +132,8 @@ export function useCampaignLifecycle(ctx: CampaignContext, setup: Setup, unsaved
       } else setOperationalMetrics(metrics);
     } catch (error) {
       onAuthError(error);
-      if (routeVersion.current === version) setConfirmationError(errorMessage(error, 'Campaign completion metrics could not be loaded.'));
+      if (routeVersion.current === version)
+        setConfirmationError(errorMessage(error, 'Campaign completion metrics could not be loaded.'));
     } finally {
       if (routeVersion.current === version) setIsLoadingMetrics(false);
     }
@@ -105,15 +142,37 @@ export function useCampaignLifecycle(ctx: CampaignContext, setup: Setup, unsaved
   function allowed(action: CampaignLifecycleAction) {
     if (!campaign) return false;
     switch (action) {
-      case 'pause': return campaign.status === 'active' || campaign.status === 'review';
-      case 'resume': return campaign.status === 'paused';
-      case 'review': return campaign.status === 'active' && confirmationAction === action && operationalMetrics !== null && !confirmationError;
-      case 'close': return campaign.status === 'review' && confirmationAction === action && operationalMetrics !== null && !confirmationError;
+      case 'pause':
+        return campaign.status === 'active' || campaign.status === 'review';
+      case 'resume':
+        return campaign.status === 'paused';
+      case 'review':
+        return (
+          campaign.status === 'active' &&
+          confirmationAction === action &&
+          operationalMetrics !== null &&
+          !confirmationError
+        );
+      case 'close':
+        return (
+          campaign.status === 'review' &&
+          confirmationAction === action &&
+          operationalMetrics !== null &&
+          !confirmationError
+        );
     }
   }
 
   async function handleLifecycleAction(action: CampaignLifecycleAction) {
-    if (!campaign || !ctx.canManage || isChangingLifecycle || isLoadingMetrics || campaign.isArchived || !allowed(action)) return;
+    if (
+      !campaign ||
+      !ctx.canManage ||
+      isChangingLifecycle ||
+      isLoadingMetrics ||
+      campaign.isArchived ||
+      !allowed(action)
+    )
+      return;
     const version = routeVersion.current;
     setIsChangingLifecycle(true);
     ctx.setActionMessage('');
@@ -147,7 +206,8 @@ export function useCampaignLifecycle(ctx: CampaignContext, setup: Setup, unsaved
           }
         } catch (error) {
           onAuthError(error);
-          if (routeVersion.current === version) ctx.toast.warning('The campaign status couldn’t refresh. Reload for the latest status.');
+          if (routeVersion.current === version)
+            ctx.toast.warning('The campaign status couldn’t refresh. Reload for the latest status.');
         }
         if (routeVersion.current === version) setIsChangingLifecycle(false);
       }
@@ -155,7 +215,15 @@ export function useCampaignLifecycle(ctx: CampaignContext, setup: Setup, unsaved
   }
 
   return {
-    isChangingSchedule, confirmationAction, operationalMetrics, confirmationError, isLoadingMetrics, isChangingLifecycle,
-    handleScheduleAction, openLifecycleConfirmation, closeLifecycleConfirmation, handleLifecycleAction,
+    isChangingSchedule,
+    confirmationAction,
+    operationalMetrics,
+    confirmationError,
+    isLoadingMetrics,
+    isChangingLifecycle,
+    handleScheduleAction,
+    openLifecycleConfirmation,
+    closeLifecycleConfirmation,
+    handleLifecycleAction,
   };
 }
